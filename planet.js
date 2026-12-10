@@ -270,6 +270,21 @@
   const rug = mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.03, 24), M(0xe8a1b4, { roughness: .9 }), house, 0, 0.02, -0.2);
   shadowed(rug);
 
+  // ----- the little golden key lying on the floor inside the house (needed to hop into the car) -----
+  const keyGroup = new THREE.Group();
+  keyGroup.position.set(1.15, 0.05, -0.95);                       // far corner of the room — off the rug so she has to walk over to it
+  house.add(keyGroup);
+  keyGroup.rotation.y = 0.5;
+  keyGroup.userData.label = 'A little golden key — press E nearby to pick it up!';
+  const keyMat = M(0xffd23f, { roughness: .35, metalness: .65 });
+  const keyRing = mesh(new THREE.TorusGeometry(0.09, 0.028, 8, 18), keyMat, keyGroup, -0.20, 0, 0);
+  keyRing.rotation.x = Math.PI / 2;                                // lie flat on the floor
+  const keyShaft = mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.30, 8), keyMat, keyGroup, 0.07, 0, 0);
+  keyShaft.rotation.z = Math.PI / 2;                               // lie flat along X — starts at the ring's edge and runs to the tip
+  box(0.05, 0.03, 0.09, keyMat, keyGroup, 0.16, 0, 0.045);          // teeth near the tip
+  box(0.05, 0.03, 0.06, keyMat, keyGroup, 0.10, 0, -0.04);
+  shadowed(keyGroup);
+
   // gabled roof built as an extruded triangle prism (with overhanging eaves)
   const roofShape = new THREE.Shape();
   roofShape.moveTo(-2.3, 0); roofShape.lineTo(2.3, 0); roofShape.lineTo(0, 1.65); roofShape.closePath();
@@ -339,7 +354,8 @@
 
   const bodyMat = M(0xd94f3d, { roughness: .45, metalness: .15 });
   box(1.75, 0.55, 3.25, bodyMat, car, 0, 0.62, 0);           // lower body
-  const glassMat = M(0x2f4a5e, { roughness: .18, metalness: .35 });
+  // tinted windshield so you can see the little girl inside when she hops in
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0xa8cfe4, transparent: true, opacity: 0.5, roughness: .12, metalness: 0 });
   // cabriolet: no roof — just a raked windshield and two visible seat backs
   const windshield = box(1.45, 0.62, 0.06, glassMat, car, 0, 1.28, 0.42);
   windshield.rotation.x = -0.38;                                // raked back toward the driver
@@ -424,6 +440,46 @@
     zzzSprites.push(sp);
   }
 
+  // ----- little heart balloon that floats up when you pet the cat -----
+  const heartCanvas = document.createElement('canvas');
+  heartCanvas.width = heartCanvas.height = 64;
+  const hctx = heartCanvas.getContext('2d');
+  hctx.fillStyle = '#ff4d6d';
+  hctx.beginPath(); hctx.arc(20, 24, 12, 0, TAU); hctx.fill();                       // left lobe
+  hctx.beginPath(); hctx.arc(44, 24, 12, 0, TAU); hctx.fill();                       // right lobe
+  hctx.beginPath(); hctx.moveTo(8, 30); hctx.lineTo(56, 30); hctx.lineTo(32, 58); hctx.closePath(); hctx.fill();   // bottom tip
+  const heartTex = new THREE.CanvasTexture(heartCanvas);
+  const HEART_POOL = [];
+  for (let i = 0; i < 6; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex, transparent: true, opacity: 0, depthWrite: false }));
+    sp.scale.setScalar(0.5);
+    sp.visible = false;
+    world.add(sp);
+    HEART_POOL.push({ sp: sp, life: 0, maxLife: 1, startX: 0, startY: 0, startZ: 0 });
+  }
+  let heartCursor = 0;
+  function spawnHeart() {
+    const p = HEART_POOL[heartCursor]; heartCursor = (heartCursor + 1) % HEART_POOL.length;
+    p.sp.visible = true;
+    p.startX = cat.position.x;                       // floats up from the spot where she was petted
+    p.startY = cat.position.y + 1.15;                // just above the cat's head
+    p.startZ = cat.position.z;
+    p.maxLife = 1.6 + rand() * 0.5;
+    p.life = p.maxLife;
+    p.sp.material.opacity = 0.95;
+  }
+  function updateHearts(dt) {
+    for (const p of HEART_POOL) {
+      if (!p.sp.visible) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.sp.visible = false; continue; }
+      const ph = 1 - p.life / p.maxLife;                       // 0 → 1 over its lifetime
+      p.sp.position.set(p.startX + Math.sin(ph * 5) * 0.25, p.startY + ph * 2.3, p.startZ);
+      p.sp.scale.setScalar(0.40 + ph * 0.50);                   // grows as it rises
+      p.sp.material.opacity = (1 - ph) * 0.95;                  // fades out near the top
+    }
+  }
+
   // ---------------- flowers / grass tufts / bushes / rocks ----------------
   const flowerColors = [0xff7eb3, 0xfff4f0, 0xb48be8, 0xffb347, 0xff5d73];
   const stemMat = M(0x3e7a2c, { roughness: 1 });
@@ -497,7 +553,7 @@
 
   // ---------------- the little girl (with a blond braid on top of her head) ----------------
   const skinMat = M(0xf2c9a0, { roughness: .8 });
-  const hairMat = M(0xeec25b, { roughness: .55 });
+  const hairMat = M(0xCAA54D, { roughness: .55 });   // 15% darker than the original golden blond
   const dressMat = M(0xff5d7e, { roughness: .75 });
   const shoeMat = M(0x3a3550, { roughness: .8 });
   const bowMat = M(0xe23b57, { roughness: .6 });
@@ -549,8 +605,8 @@
   strandR.scale.set(0.55, 1.9, 0.75);
 
   // THE BRAID — a little fountain of golden hair: several fine strands shoot up from the crown
-  // and curl back down like a burst of curls. Scaled 2.4x bigger than before so it reads clearly on screen.
-  const BRAID_SCALE = 2.4;
+  // and curl back down like a burst of curls. Scaled 10% bigger than before (was 1.68) so it reads clearly on screen.
+  const BRAID_SCALE = 1.848;   // 1.68 * 1.1
   const braid = new THREE.Group();
   braid.position.set(0, 0.33, -0.02);
   headGroup.add(braid);
@@ -582,9 +638,10 @@
   const bowR = sphere(0.085, 8, 6, bowMat, braid, 0.115, 0.05, 0.03);
   bowR.scale.set(1.5, 0.55, 0.7);
 
-  // face details (visible when you turn around)
-  sphere(0.035, 8, 6, M(0x2b2119, { roughness: .4 }), headGroup, -0.11, 0.02, 0.285);
-  sphere(0.035, 8, 6, M(0x2b2119, { roughness: .4 }), headGroup, 0.11, 0.02, 0.285);
+  // face details (visible when you turn around) — dark blue eyes
+  const eyeMat = M(0x1d3f73, { roughness: .4 });
+  sphere(0.035, 8, 6, eyeMat, headGroup, -0.11, 0.02, 0.285);
+  sphere(0.035, 8, 6, eyeMat, headGroup, 0.11, 0.02, 0.285);
   const nose = mesh(new THREE.ConeGeometry(0.045, 0.09, 8), M(0xe3a97e, { roughness: .7 }), headGroup, 0, -0.06, 0.30);
   nose.rotation.x = Math.PI / 2;
   // rosy cheeks
@@ -864,7 +921,7 @@
 
   // ----- HUD auto-hide: the help card fades away after a few steps of walking (press H to bring it back) -----
   let walkedDistance = 0;             // total metres walked since the last reset
-  let hudHidden = false;
+  let hudHidden = true;                 // game starts without the help card — press H to bring it back
   const cardEl = document.querySelector('.card');
   function hideHud(silent) {
     if (hudHidden || !cardEl) return;
@@ -880,6 +937,7 @@
 
   // ----- interaction state: walking / inside the house / riding in the car -----
   let insideHouse = false;                       // she is currently inside the little house
+  let hasKey = false;                             // she found the little golden key inside the house (needed to hop into the car)
   let carMode = false;                            // she is currently riding in the car
   let enterAnim = null;                           // walking into the house (null when not animating)
   let exitAnim = null;                            // walking out of the house again
@@ -925,12 +983,22 @@
   // ----- house interaction: enter / exit through the open doorway -----
   function tryInteract() {
     if (insideHouse || carMode) return;                       // handled by their own handlers below
+    // first — a nearby apple? eat it and show the "Nom" balloons
+    let bestApple = null, bestD = Infinity;
+    for (const a of apples) {
+      const d = Math.hypot(girlPos.x - a.group.position.x, girlPos.z - a.group.position.z);
+      if (d < 1.5 && d < bestD) { bestApple = a; bestD = d; }
+    }
+    if (bestApple) { eatApple(bestApple); return; }
     const dDoor = Math.hypot(girlPos.x - DOOR_X, girlPos.z - DOOR_Z);
     const dCar = Math.hypot(girlPos.x - carState.x, girlPos.z - carState.z);
     if (dDoor < 2.4 && dDoor <= dCar + 0.5) { startEnterAnimation(); return; }   // near the door → go inside
-    if (dCar < 3.0) { hopIntoCar(); return; }                     // near the car → hop in and ride around
+    if (dCar < 3.0) {                                        // near the car → hop in and ride around
+      if (!hasKey) { showMessage('You need a key!', 2600); return; }
+      hopIntoCar(); return;
+    }
     const dCat = Math.hypot(girlPos.x - cat.position.x, girlPos.z - cat.position.z);
-    if (dCat < 2.6) { showMessage('Purr… the little cat is very happy! 🐱', 2600); petTimer = 1.4; }
+    if (dCat < 2.6) { showMessage('Purr… the little cat is very happy! 🐱', 2600); petTimer = 1.4; spawnHeart(); }   // a heart balloon floats up from the cat
     else showMessage('Walk closer to the cat first — it likes to roam around the little planet!', 2400);
   }
 
@@ -938,7 +1006,19 @@
   function handleInteractKey() {
     markActive();
     if (enterAnim || exitAnim) return;                       // mid-walk to/from the house — ignore
-    if (insideHouse) { startExitAnimation(); return; }       // inside → walk back outside through the doorway
+    if (insideHouse) {                                       // inside → grab the key first if it is still lying on the floor
+      if (!hasKey) {
+        const keyPos = new THREE.Vector3();
+        keyGroup.getWorldPosition(keyPos);
+        if (Math.hypot(girlPos.x - keyPos.x, girlPos.z - keyPos.z) < 1.15) {
+          hasKey = true;
+          house.remove(keyGroup);                             // the key is gone — she carries it now
+          showMessage('You found the little golden key! Now you can hop into the car.', 3200);
+          return;
+        }
+      }
+      startExitAnimation(); return;                           // otherwise → walk back outside through the doorway
+    }
     if (carMode) { hopOutOfCar(); return; }                  // in the car → get out next to it
     tryInteract();
   }
@@ -1096,22 +1176,156 @@
   // touching anywhere on the phone screen dismisses the help card (silently — no message spam)
   document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') hideHud(true); }, true);
 
+  // ---------------- apples dropped by the tree when you jump under it ----------------
+  const TREE_X = 3.1, TREE_Z = -6.4;                       // matches the big tree's position (kept as literals like elsewhere in this file)
+  const APPLE_MAX = 12;                                    // oldest apples are removed beyond this cap
+  const apples = [];
+
+  function makeAppleMesh() {
+    const g = new THREE.Group();
+    const body = sphere(0.17, 12, 10, M(0xe23b3b, { roughness: .45 }), g, 0, 0.16, 0);
+    body.scale.set(1, 0.88, 1);                             // slightly flattened — reads as a little round fruit
+    const stem = mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.13, 6), M(0x5a3d2b, { roughness: 1 }), g, 0, 0.33, 0);
+    stem.rotation.z = 0.25;                                 // a little lean so it does not look like a lollipop stick
+    const leaf = mesh(new THREE.SphereGeometry(0.06, 8, 6), M(0x4f9c38, { roughness: .9 }), g, 0.09, 0.30, 0);
+    leaf.scale.set(1.7, 0.35, 0.65);                        // little flat leaf beside the stem
+    shadowed(g);
+    return g;
+  }
+
+  function spawnApple() {
+    if (apples.length >= APPLE_MAX) {                       // cap active apples — remove the oldest one first
+      const old = apples.shift();
+      world.remove(old.group);
+    }
+    const g = makeAppleMesh();
+    const a = rand() * TAU, dist = 1.7 + rand() * 2.3;     // land 1.7–4.0 m from the trunk base in a random direction
+    let toX = TREE_X + Math.cos(a) * dist, toZ = TREE_Z + Math.sin(a) * dist;
+    const rr = Math.hypot(toX, toZ);                        // keep the landing spot on the island
+    if (rr > 14.2) { const s = 14.2 / rr; toX *= s; toZ *= s; }
+    g.position.set(TREE_X + (rand() - 0.5) * 0.6, 2.9, TREE_Z + (rand() - 0.5) * 0.6);   // falls from the crown height
+    world.add(g);
+    apples.push({ group: g, t: 0, dur: 0.85, fromX: g.position.x, fromY: g.position.y, fromZ: g.position.z, toX: toX, toZ: toZ });
+  }
+
+  function updateApples(dt) {
+    for (const a of apples) {
+      if (a.t >= 1) continue;                               // already landed — rest on the grass
+      a.t = Math.min(1, a.t + dt / a.dur);
+      const t01 = a.t;
+      a.group.position.x = lerp(a.fromX, a.toX, t01);       // constant horizontal drift toward the landing spot
+      a.group.position.z = lerp(a.fromZ, a.toZ, t01);
+      a.group.position.y = a.fromY * (1 - t01 * t01);       // accelerating fall — starts slow and speeds up near the ground
+      a.group.rotation.y += dt * 3;                         // gentle spin while it falls
+      if (t01 >= 1) { a.group.position.set(a.toX, 0, a.toZ); }   // landed — rest on the grass
+    }
+  }
+
+  function eatApple(apple) {
+    const idx = apples.indexOf(apple);
+    if (idx >= 0) apples.splice(idx, 1);
+    world.remove(apple.group);
+    queueNomBalloons();                                     // three "Nom" balloons pop up quickly
+    showMessage('You eat the apple — yum!', 1800);
+  }
+
+  // ---------------- "Nom" speech-bubble balloons (spawned when you eat an apple) ----------------
+  const nomCanvas = document.createElement('canvas');
+  nomCanvas.width = 128; nomCanvas.height = 96;
+  {
+    const ctx = nomCanvas.getContext('2d');
+    // tail first — the bubble body is drawn over its base so only the tip shows below the edge
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2c3a4d'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(50, 56); ctx.lineTo(78, 56); ctx.lineTo(62, 90); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // rounded bubble body
+    const bx = 6, by = 6, bw = 116, bh = 58, r = 20;
+    ctx.beginPath();
+    ctx.moveTo(bx + r, by);
+    ctx.arcTo(bx + bw, by, bx + bw, by + bh, r);
+    ctx.arcTo(bx + bw, by + bh, bx, by + bh, r);
+    ctx.arcTo(bx, by + bh, bx, by, r);
+    ctx.arcTo(bx, by, bx + bw, by, r);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.stroke();
+    // text
+    ctx.fillStyle = '#2c3a4d';
+    ctx.font = 'bold 32px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Nom', 64, 36);
+  }
+  const nomTex = new THREE.CanvasTexture(nomCanvas);
+  const NOM_POOL = [];
+  for (let i = 0; i < 12; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: nomTex, transparent: true, opacity: 0, depthWrite: false }));
+    sp.scale.set(1.15, 0.86, 1);
+    sp.visible = false;
+    world.add(sp);
+    NOM_POOL.push({ sp: sp, life: 0, maxLife: 1, startX: 0, startY: 0, startZ: 0 });
+  }
+  let nomCursor = 0;
+  let nomQueue = 0;                       // Nom balloons still to spawn (3 per apple eaten)
+  let nomTimer = 0;
+
+  function queueNomBalloons() {
+    nomQueue += 3;
+    if (nomTimer <= 0) nomTimer = 0.01;   // first one pops up almost immediately — quick succession
+  }
+  function spawnNomBalloon() {
+    const p = NOM_POOL[nomCursor]; nomCursor = (nomCursor + 1) % NOM_POOL.length;
+    p.sp.visible = true;
+    p.startX = girlPos.x + (rand() - 0.5) * 0.35;        // floats up from where she stands
+    p.startY = girlPos.y + 2.05;                          // just above her head
+    p.startZ = girlPos.z + (rand() - 0.5) * 0.35;
+    p.maxLife = 1.15 + rand() * 0.25;
+    p.life = p.maxLife;
+    p.sp.material.opacity = 0.95;
+  }
+  function updateNomBalloons(dt) {
+    if (nomQueue > 0) {                                     // spawn the next one every ~0.16 s — quick succession
+      nomTimer -= dt;
+      if (nomTimer <= 0) { spawnNomBalloon(); nomQueue--; nomTimer = 0.16; }
+    }
+    for (const p of NOM_POOL) {
+      if (!p.sp.visible) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.sp.visible = false; continue; }
+      const ph = 1 - p.life / p.maxLife;                       // 0 → 1 over its lifetime
+      p.sp.position.set(p.startX + Math.sin(ph * 4) * 0.18, p.startY + ph * 1.05, p.startZ);
+      const s = 0.8 + ph * 0.35;                               // grows slightly as it rises
+      p.sp.scale.set(1.15 * s, 0.86 * s, 1);
+      p.sp.material.opacity = (1 - ph) * 0.95;                  // fades out near the top
+    }
+  }
+
   // ---------------- movement / physics state ----------------
   let vy = 0, grounded = true, walkPhase = 0, movingAmount = 0;
 
-  function jump() { if (grounded && !carMode) { vy = 7.2; grounded = false; } }
+  function jump() {
+    if (grounded && !carMode) {
+      vy = 7.2; grounded = false;
+      // shaking the tree — it drops an apple in a random direction
+      if (Math.hypot(girlPos.x - TREE_X, girlPos.z - TREE_Z) < 3.2) spawnApple();
+    }
+  }
 
   function resetView() {
     girlPos.set(1.2, 0, 4.6);
     camAngle = Math.PI * 0.25; camPitch = 0.36; camDist = 10.5; vy = 0; grounded = true;
     insideHouse = false; carMode = false; driving = false; enterAnim = null; exitAnim = null;
+    hasKey = false;                                       // the golden key is back on the floor of the house again
+    if (!keyGroup.parent) house.add(keyGroup);
     // put the little red cabriolet back where it was parked by the path
     carState.x = -1.9; carState.z = 7.4; carState.heading = Math.PI * 0.22; carState.speed = 0;
     runToggle = false;
     const btnRunEl = document.getElementById('btnRun'); if (btnRunEl) btnRunEl.classList.remove('on');
     joyActive = false; joyVec.x = 0; joyVec.y = 0;                       // clear any held stick deflection
     const joyKnobEl = document.getElementById('joyKnob'); if (joyKnobEl) joyKnobEl.style.transform = 'translate(0px, 0px)';
-    walkedDistance = 0; hudHidden = false; if (cardEl) cardEl.classList.remove('hidden');
+    walkedDistance = 0; hudHidden = true; if (cardEl) cardEl.classList.add('hidden');   // stays hidden like at the start — press H to bring it back
+    // clear any fallen apples and pending Nom balloons — back to the beginning of the adventure
+    for (const a of apples) world.remove(a.group);
+    apples.length = 0;
+    nomQueue = 0; nomTimer = 0;
+    for (const p of NOM_POOL) { p.sp.visible = false; }
     showMessage('Back to the beginning of your little adventure!', 2200);
   }
 
@@ -1187,7 +1401,7 @@
       animating = true;
       if (t01 >= 1) {
         if (enterAnim) { insideHouse = true; enterAnim = null; showMessage('You are now inside the little house! Press E to go back outside.', 3200); }
-        else { exitAnim = null; showMessage('Back outside! Press E near the door to go in again or press E near the car to hop in.', 3600); }
+        else { insideHouse = false; exitAnim = null; showMessage('Back outside! Press E near the door to go in again or press E near the car to hop in.', 3600); }
       }
     }
 
@@ -1277,15 +1491,14 @@
         pz += (iz / m) * c.r;
       }
       }
-      // house walls block her too — except through the open doorway, and only while she is not inside
+      // house walls block her too — and the open doorway stays blocked for walking movement in every state,
+      // so you can only enter or leave via E (the walk animation walks straight through it)
       for (const w of houseWalls) {
         const hit = collideSegment(px, pz, w, 0.42);
         if (hit) { px = hit[0]; pz = hit[1]; }
       }
-      if (insideHouse) {                               // while inside, the doorway stays blocked until she exits via E
-        const hit = collideSegment(px, pz, doorBarrier, 0.42);
-        if (hit) { px = hit[0]; pz = hit[1]; }
-      }
+      const hitDoor = collideSegment(px, pz, doorBarrier, 0.42);
+      if (hitDoor) { px = hitDoor[0]; pz = hitDoor[1]; }
     }
     girlPos.x = px;
     girlPos.z = pz;
@@ -1384,6 +1597,9 @@
     // ----- bees fly between the flowers and pollinate them (+ their pollen bursts) -----
     updateBees(dt, t);
     updatePollen(dt);
+    updateHearts(dt);
+    updateApples(dt);
+    updateNomBalloons(dt);
 
     // keep the little red cabriolet mesh glued to its logical position (it moves when she drives it)
     car.position.set(carState.x, 0, carState.z);
