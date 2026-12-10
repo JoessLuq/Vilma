@@ -17,7 +17,9 @@
       background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
       border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 16px; padding: 14px 18px;
       box-shadow: 0 10px 30px rgba(40, 70, 110, 0.22); color: #2c3a4d; max-width: 300px;
+      transition: opacity .6s ease, transform .6s ease;
     }
+    .card.hidden { opacity: 0; pointer-events: none; transform: translateY(-10px); }
     .card h1 { margin: 0 0 6px; font-size: 20px; letter-spacing: .3px; color: #e23b57; }
     .card p.sub { margin: 0 0 10px; font-size: 12.5px; line-height: 1.45; color: #4a5a6d; }
     .keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; font-size: 11.5px; align-items: center; }
@@ -50,15 +52,16 @@
     <h1>Little Planet</h1>
     <p class="sub">A tiny storybook world to explore as a little girl with a blond braid on top of her head.</p>
     <div class="keys">
-      <kbd>W A S D</kbd><span>walk around</span>
-      <kbd>Shift</kbd><span>run faster</span>
+      <kbd>W A S D</kbd><span>walk around (drive the car when inside it)</span>
+      <kbd>Shift</kbd><span>run faster / drive faster</span>
       <kbd>Space</kbd><span>jump</span>
       <kbd>Drag mouse</kbd><span>look / orbit the camera</span>
       <kbd>Wheel</kbd><span>zoom in &amp; out</span>
-      <kbd>E</kbd><span>pet the cat when you are close by</span>
+      <kbd>E</kbd><span>pet the cat · go into the house · hop into the car (press again to get out)</span>
+      <kbd>H</kbd><span>show / hide this help card</span>
       <kbd>R</kbd><span>reset position</span>
     </div>
-    <p class="hint">Click any object to see what it is. The camera follows you in third person — drag to look around!</p>
+    <p class="hint">Click any object to see what it is. The camera follows you in third person — drag to look around! This card hides itself after a few steps of walking.</p>
   </div>
 
   <div id="message"></div>

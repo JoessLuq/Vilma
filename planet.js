@@ -402,6 +402,23 @@
   const tail = mesh(new THREE.TubeGeometry(tailCurve, 20, 0.085, 8, false), furMat, tailPivot, 0, 0, 0);
   shadowed(cat);
 
+  // little floating "Zzz" letters that drift up while the cat is resting (sleepy pose)
+  const zzzCanvas = document.createElement('canvas');
+  zzzCanvas.width = 64; zzzCanvas.height = 64;
+  const zctx = zzzCanvas.getContext('2d');
+  zctx.font = 'bold 44px "Trebuchet MS", sans-serif';
+  zctx.fillStyle = 'rgba(255,255,255,0.95)';
+  zctx.textAlign = 'center'; zctx.textBaseline = 'middle';
+  zctx.fillText('z', 32, 34);
+  const zzzTex = new THREE.CanvasTexture(zzzCanvas);
+  const zzzSprites = [];
+  for (let i = 0; i < 3; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: zzzTex, transparent: true, opacity: 0 }));
+    sp.scale.setScalar(0.30 + i * 0.06);
+    cat.add(sp);
+    zzzSprites.push(sp);
+  }
+
   // ---------------- flowers / grass tufts / bushes / rocks ----------------
   const flowerColors = [0xff7eb3, 0xfff4f0, 0xb48be8, 0xffb347, 0xff5d73];
   const stemMat = M(0x3e7a2c, { roughness: 1 });
@@ -523,17 +540,17 @@
   const strandR = sphere(0.13, 10, 8, hairMat, headGroup, 0.27, -0.06, -0.03);
   strandR.scale.set(0.55, 1.9, 0.75);
 
-  // THE BRAID — rebuilt as a little fountain of golden hair: several thick strands
-  // shoot up from the crown and curl back down like a burst of curls.
+  // THE BRAID — a little fountain of golden hair: several fine strands shoot up from the crown
+  // and curl back down like a burst of curls, kept small so it reads as proportional to her head.
   const braid = new THREE.Group();
-  braid.position.set(0, 0.30, -0.02);
+  braid.position.set(0, 0.33, -0.02);
   headGroup.add(braid);
 
   const strandCount = 7;
   for (let i = 0; i < strandCount; i++) {
     const a = (i / strandCount) * TAU + rand() * 0.35;   // spread around the crown
-    const reach = 0.55 + rand() * 0.45;                  // how far out each strand arcs
-    const height = 1.05 + rand() * 0.65;                 // peak height of the curl
+    const reach = 0.035 + rand() * 0.030;                // how far out each strand arcs (~5x smaller than before)
+    const height = 0.13 + rand() * 0.06;                 // peak height of the curl above the crown
     const dx = Math.cos(a) * reach, dz = Math.sin(a) * reach;
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0.02, 0),
@@ -541,12 +558,12 @@
       new THREE.Vector3(dx, height, dz),
       new THREE.Vector3(dx * 1.18, height * 0.72, dz * 1.18)   // tip curls back down
     ]);
-    mesh(new THREE.TubeGeometry(curve, 22, 0.075 - i * 0.004, 7, false), hairMat, braid, 0, 0, 0);
+    mesh(new THREE.TubeGeometry(curve, 22, 0.032 - i * 0.002, 7, false), hairMat, braid, 0, 0, 0);
     // little tufts of loose strands at the tip so it reads as a burst of hair
     const tip = curve.getPoint(1);
     for (let j = 0; j < 3; j++) {
-      const off = new THREE.Vector3(rand() - 0.5, rand() * 0.12, rand() - 0.5).multiplyScalar(0.16);
-      sphere(0.045 + rand() * 0.02, 8, 6, hairMat, braid, tip.x + off.x, tip.y + off.y, tip.z + off.z);
+      const off = new THREE.Vector3(rand() - 0.5, rand() * 0.06, rand() - 0.5).multiplyScalar(0.07);
+      sphere(0.022 + rand() * 0.010, 8, 6, hairMat, braid, tip.x + off.x, tip.y + off.y, tip.z + off.z);
     }
   }
   // little red band where the fountain meets the crown + a tiny bow (kept from before)
@@ -613,10 +630,44 @@
   const points = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xfff6c9, size: 0.16, map: sparkTex, transparent: true, opacity: .85, depthWrite: false, alphaTest: 0.02 }));
   scene.add(points);
 
+  // ---------------- house wall segments + collision helpers (shared by the girl and the cat) ----------------
+  // The house is axis-aligned at world position (HOUSE_X, HOUSE_Z). Its walls are modelled as line
+  // segments so the girl can walk through the open doorway while every other wall still blocks her.
+  const HOUSE_X = -4.8, HOUSE_Z = -3.6;                       // world position of the house centre
+  const houseWalls = [
+    { ax: HOUSE_X - 1.8, az: HOUSE_Z + 1.5, bx: HOUSE_X - DOOR_W / 2, bz: HOUSE_Z + 1.5 },   // front-left of the doorway
+    { ax: HOUSE_X + DOOR_W / 2, az: HOUSE_Z + 1.5, bx: HOUSE_X + 1.8, bz: HOUSE_Z + 1.5 },     // front-right of the doorway
+    { ax: HOUSE_X - 1.8, az: HOUSE_Z - 1.5, bx: HOUSE_X + 1.8, bz: HOUSE_Z - 1.5 },           // back wall (full width)
+    { ax: HOUSE_X - 1.8, az: HOUSE_Z - 1.5, bx: HOUSE_X - 1.8, bz: HOUSE_Z + 1.5 },            // left wall
+    { ax: HOUSE_X + 1.8, az: HOUSE_Z - 1.5, bx: HOUSE_X + 1.8, bz: HOUSE_Z + 1.5 }             // right wall
+  ];
+  // An invisible barrier across the doorway — only blocks while she is inside the house.
+  const doorBarrier = { ax: HOUSE_X - DOOR_W / 2, az: HOUSE_Z + 1.5, bx: HOUSE_X + DOOR_W / 2, bz: HOUSE_Z + 1.5 };
+
+  // Push a point out of a line segment (circle vs. segment) — returns the corrected [x, z] or null.
+  function collideSegment(px, pz, seg, radius) {
+    const dx = seg.bx - seg.ax, dz = seg.bz - seg.az;
+    const len2 = dx * dx + dz * dz;
+    if (len2 < 1e-9) return null;
+    let t = ((px - seg.ax) * dx + (pz - seg.az) * dz) / len2;
+    t = clamp(t, 0, 1);
+    const cx = seg.ax + dx * t, cz = seg.az + dz * t;
+    let ox = px - cx, oz = pz - cz;
+    const d = Math.hypot(ox, oz);
+    if (d < radius && d > 1e-6) {
+      const s = radius / d;                       // push out along the radial direction
+      return [cx + ox * s, cz + oz * s];
+    } else if (d <= 1e-6) {
+      // exactly on the segment: push perpendicular to it instead
+      const inv = 1 / Math.sqrt(len2);
+      return [cx - dz * inv * radius, cz + dx * inv * radius];
+    }
+    return null;                                     // no collision — leave the point alone
+  }
+
   // ---------------- collision circles (keep you on the island & out of things) ----------------
   const catCollider = { x: -3.35, z: -1.15, r: 0.55, followCat: true };   // cat — you can walk up to it but not through
   const colliders = [
-    { x: -4.8, z: -3.6, r: 2.75 },   // house footprint
     { x: 3.1, z: -6.4, r: 1.30 },     // tree trunk
     { x: -1.9, z: 7.4, r: 1.15 },     // car body (approx)
     catCollider
@@ -625,24 +676,36 @@
   // ---------------- the cat wanders around from time to time ----------------
   const catHome = new THREE.Vector3(-3.35, 0, -1.15);   // where it usually naps by the doorstep
   let catState = 'idle';            // 'idle' (resting) or 'walk' (heading to a chosen spot)
-  let catTimer = 2 + rand() * 3;     // time until it decides to move again
+  let catTimer = 1.2 + rand() * 1.8;     // time until it decides to move again
   const catTarget = new THREE.Vector3(catHome.x, 0, catHome.z);
+  let catWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
 
+  // Obstacles the cat must avoid: every wall segment of the house plus the tree trunk and car body.
+  function catObstacles() {
+    return [...houseWalls, ...colliders.filter(c => !c.followCat)];
+  }
+
+  // A straight line from a to b is clear if no sampled point (excluding the very start, which may sit
+  // inside an exclusion zone because the cat naps right next to the house doorstep) hits an obstacle.
   function pathClear(a, b) {
-    for (let i = 0; i <= 6; i++) {
-      const t = i / 6;
+    for (let i = 1; i <= 8; i++) {                       // skip t=0 — the start point is allowed to be close by
+      const t = i / 8;
       const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
-      for (const c of colliders) {
-        if (c.followCat) continue;                       // the cat is not an obstacle to itself
-        if (Math.hypot(x - c.x, z - c.z) < c.r + 0.30) return false;
+      for (const o of catObstacles()) {
+        if (o.ax !== undefined) {                       // wall segment — use the same circle-vs-segment test as the girl
+          const hit = collideSegment(x, z, o, 0.30);
+          if (hit) return false;
+        } else {                                        // circular obstacle
+          if (Math.hypot(x - o.x, z - o.z) < o.r + 0.30) return false;
+        }
       }
     }
     return true;
   }
 
   function pickCatTarget() {
-    for (let attempt = 0; attempt < 14; attempt++) {
-      const a = rand() * TAU, r = 1.2 + rand() * 3.4;   // wander within ~4 units of home
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island
       const tx = catHome.x + Math.cos(a) * r;
       const tz = catHome.z + Math.sin(a) * r;
       if (Math.hypot(tx, tz) > 14.2) continue;           // stay on the island
@@ -660,6 +723,77 @@
   const TARGET_HEIGHT = 1.35;         // look at a point above the girl's feet
   const girlPos = new THREE.Vector3(1.2, 0, 4.6);   // declared early so URL parameters can override it
 
+  // ----- HUD auto-hide: the help card fades away after a few steps of walking (press H to bring it back) -----
+  let walkedDistance = 0;             // total metres walked since the last reset
+  let hudHidden = false;
+  const cardEl = document.querySelector('.card');
+  function hideHud() {
+    if (hudHidden || !cardEl) return;
+    hudHidden = true;
+    cardEl.classList.add('hidden');
+    showMessage('Help hidden — press H to bring it back!', 3200);
+  }
+  function toggleHud() {
+    if (!cardEl) return;
+    hudHidden = !hudHidden;
+    cardEl.classList.toggle('hidden', hudHidden);
+  }
+
+  // ----- interaction state: walking / inside the house / riding in the car -----
+  let insideHouse = false;                       // she is currently inside the little house
+  let carMode = false;                            // she is currently riding in the car
+  let enterAnim = null;                           // walking into the house (null when not animating)
+  let exitAnim = null;                            // walking out of the house again
+  const DOOR_X = HOUSE_X, DOOR_Z = HOUSE_Z + 1.5;      // world position of the doorway centre (front wall)
+  const INTERIOR_TARGET = new THREE.Vector3(HOUSE_X, 0, HOUSE_Z - 0.2);   // where she stands inside
+  const OUTSIDE_POS = new THREE.Vector3(HOUSE_X, 0, HOUSE_Z + 2.1);        // just outside the doorway on the path side
+
+  // ----- polyline sampler for the enter/exit walk (waypoints are world positions) -----
+  function samplePolyline(waypoints, t) {
+    const total = waypoints.length - 1;
+    let seg = Math.min(Math.floor(t * total), total - 1);
+    const localT = clamp(t * total - seg, 0, 1);
+    const a = waypoints[seg], b = waypoints[seg + 1];
+    return [lerp(a.x, b.x, localT), lerp(a.z, b.z, localT)];
+  }
+
+  function startEnterAnimation() {
+    enterAnim = { t: 0, dur: 1.6, fromX: girlPos.x, fromZ: girlPos.z };
+  }
+  function startExitAnimation() {
+    exitAnim = { t: 0, dur: 1.6 };
+  }
+
+  // ----- car driving state (separate from the girl's position so she can ride inside it) -----
+  const carState = { x: -1.9, z: 7.4, heading: Math.PI * 0.22, speed: 0 };   // matches the parked car
+  let driving = false;                                // she is currently behind the wheel
+
+  function hopIntoCar() {
+    if (carMode) return;
+    carMode = true;
+    showMessage('Hopping into the little red cabriolet! Use WASD to drive — press E again to get out.', 3600);
+  }
+  function hopOutOfCar() {
+    if (!carMode) return;
+    carMode = false; driving = false;
+    // put her back on the ground next to the car so she can walk away again
+    const side = Math.cos(carState.heading) * 1.6, front = -Math.sin(carState.heading) * 1.6;
+    girlPos.set(carState.x + side, 0, carState.z + front);
+    showMessage('Back on foot! Press E near the door to go inside or press E again to hop back in.', 3600);
+  }
+
+  // ----- house interaction: enter / exit through the open doorway -----
+  function tryInteract() {
+    if (insideHouse || carMode) return;                       // handled by their own handlers below
+    const dDoor = Math.hypot(girlPos.x - DOOR_X, girlPos.z - DOOR_Z);
+    const dCar = Math.hypot(girlPos.x - carState.x, girlPos.z - carState.z);
+    if (dDoor < 2.4 && dDoor <= dCar + 0.5) { startEnterAnimation(); return; }   // near the door → go inside
+    if (dCar < 3.0) { hopIntoCar(); return; }                     // near the car → hop in and ride around
+    const dCat = Math.hypot(girlPos.x - cat.position.x, girlPos.z - cat.position.z);
+    if (dCat < 2.6) { showMessage('Purr… the little cat is very happy! 🐱', 2600); petTimer = 1.4; }
+    else showMessage('Walk closer to the cat first — it likes to roam around the little planet!', 2400);
+  }
+
   // Optional URL parameters to share or preview specific views of the world:
   //   ?cam=<degrees>     camera orbit angle around the girl (0 = behind her, 90 = right side)
   //   ?pos=<x>,<z>       starting position on the island
@@ -675,7 +809,8 @@
     keys[e.code] = true;
     if (e.code === 'Space') { jump(); e.preventDefault(); }
     if (e.code === 'KeyR') resetView();
-    if (e.code === 'KeyE') tryPetCat();
+    if (e.code === 'KeyE') tryInteract();
+    if (e.code === 'KeyH') toggleHud();
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
@@ -725,17 +860,9 @@
   function resetView() {
     girlPos.set(1.2, 0, 4.6);
     camAngle = Math.PI * 0.25; camPitch = 0.36; camDist = 10.5; vy = 0; grounded = true;
+    insideHouse = false; carMode = false; driving = false; enterAnim = null; exitAnim = null;
+    walkedDistance = 0; hudHidden = false; if (cardEl) cardEl.classList.remove('hidden');
     showMessage('Back to the beginning of your little adventure!', 2200);
-  }
-
-  function tryPetCat() {
-    const d = Math.hypot(girlPos.x - cat.position.x, girlPos.z - cat.position.z);
-    if (d < 2.6) {
-      showMessage('Purr… the little cat is very happy! 🐱', 2600);
-      petTimer = 1.4;
-    } else {
-      showMessage('Walk closer to the cat first — it likes to roam around the little planet!', 2400);
-    }
   }
 
   // ---------------- HUD message helper ----------------
@@ -763,26 +890,58 @@
         if (target) { catTarget.copy(target); catState = 'walk'; }
         else catTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
       }
-    } else {
+    } else if (catState === 'walk') {
       const dx = catTarget.x - cat.position.x, dz = catTarget.z - cat.position.z;
       const d = Math.hypot(dx, dz);
-      if (d < 0.12) { catState = 'idle'; catTimer = 1.5 + rand() * 3.5; }   // arrived — rest for a while
-      else {
-        const moveStep = Math.min(d, 1.7 * dt);                     // slow wander speed
+      if (d < 0.12) {                                        // arrived — settle down and rest for a while
+        catState = 'rest';
+        catTimer = 1.5 + rand() * 2.5;
+      } else {
+        const moveStep = Math.min(d, 2.6 * dt);                     // slow wander speed
         cat.position.x += (dx / d) * moveStep;
         cat.position.z += (dz / d) * moveStep;
         cat.rotation.y = damp(cat.rotation.y, Math.atan2(dx, dz), 8, dt);
+      }
+    } else {                                               // 'rest' — lie down and drift off to sleep
+      catTimer -= dt;
+      if (catTimer <= 0) {
+        const target = pickCatTarget();
+        if (target) { catTarget.copy(target); catState = 'walk'; }
+        else catTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
       }
     }
     // keep the collision circle glued to the moving cat so you can still walk up to it
     catCollider.x = cat.position.x;
     catCollider.z = cat.position.z;
 
+    // ----- enter / exit walk animation (polyline sampler over waypoints) -----
+    let animating = false;
+    if (enterAnim || exitAnim) {
+      const anim = enterAnim || exitAnim;
+      anim.t += dt / anim.dur;
+      const t01 = Math.min(anim.t, 1);
+      let waypoints;
+      if (enterAnim) {
+        // from her current spot → just outside the doorway → inside the room
+        waypoints = [new THREE.Vector3(anim.fromX, 0, anim.fromZ), OUTSIDE_POS, INTERIOR_TARGET];
+      } else {
+        // from where she stands inside → just outside the doorway → a little further out on the path side
+        waypoints = [new THREE.Vector3(girlPos.x, 0, girlPos.z), OUTSIDE_POS, new THREE.Vector3(HOUSE_X, 0, HOUSE_Z + 3.2)];
+      }
+      const [wx, wz] = samplePolyline(waypoints, t01);
+      girlPos.x = wx; girlPos.z = wz;
+      animating = true;
+      if (t01 >= 1) {
+        if (enterAnim) { insideHouse = true; enterAnim = null; showMessage('You are now inside the little house! Press E to go back outside.', 3200); }
+        else { exitAnim = null; showMessage('Back outside! Press E near the door to go in again or press E near the car to hop in.', 3600); }
+      }
+    }
+
     // ----- movement input (relative to the camera so W always means "forward") -----
     const forward = new THREE.Vector3(-Math.sin(camAngle), 0, -Math.cos(camAngle));
     const right = new THREE.Vector3(-forward.z, 0, forward.x);
     let ix = 0, iz = 0;
-    if (keys['KeyW'] || keys['ArrowUp']) { ix += forward.x; iz += forward.z; }
+    if (!animating && (keys['KeyW'] || keys['ArrowUp'])) { ix += forward.x; iz += forward.z; }
     if (keys['KeyS'] || keys['ArrowDown']) { ix -= forward.x; iz -= forward.z; }
     if (keys['KeyD'] || keys['ArrowRight']) { ix += right.x; iz += right.z; }
     if (keys['KeyA'] || keys['ArrowLeft']) { ix -= right.x; iz -= right.z; }
@@ -795,6 +954,7 @@
     }
 
     // ----- integrate position with simple circle-collision response (slide around obstacles) -----
+    const prevX = girlPos.x, prevZ = girlPos.z;
     let px = girlPos.x + ix * speed * dt;
     let pz = girlPos.z + iz * speed * dt;
     for (const c of colliders) {
@@ -814,6 +974,13 @@
     }
     girlPos.x = px;
     girlPos.z = pz;
+
+    // ----- accumulate walked distance and hide the help card once you have moved a little -----
+    if (len > 0 && !insideHouse && !carMode && !enterAnim && !exitAnim) {
+      const stepLen = Math.hypot(px - prevX, pz - prevZ);
+      walkedDistance += stepLen;
+      if (walkedDistance >= 5 && !hudHidden) hideHud();
+    }
 
     // keep the little girl on the island
     const rr = Math.hypot(girlPos.x, girlPos.z);
@@ -844,16 +1011,33 @@
     girl.rotation.y = damp(girl.rotation.y, targetYaw, 12, dt);
     headGroup.rotation.x = -Math.sin(walkPhase * 0.5) * 0.03 * movingAmount;
 
-    // ----- cat tail wag + happy hop when petted -----
-    tailPivot.rotation.y = Math.sin(t * 2.6) * 0.35;
+    // ----- cat tail wag + happy hop when petted + sleepy pose while resting -----
+    const asleep = catState === 'rest';
+    const walking = catState === 'walk';
+    if (walking) catWalkPhase += dt * 2.6;                       // accumulate a walk cycle so the bob stays in sync with movement
+    tailPivot.rotation.y = Math.sin(t * (asleep ? 1.2 : walking ? 4.5 : 2.6)) * (asleep ? 0.18 : 0.35);
     if (petTimer > 0) {
       petTimer -= dt;
       const k = Math.max(0, petTimer / 1.4);
       cat.position.y = Math.abs(Math.sin(t * 9)) * 0.22 * k;
       tailPivot.rotation.z = Math.sin(t * 12) * 0.5 * k;
     } else {
-      cat.position.y = damp(cat.position.y, 0, 8, dt);
+      // settle down into the grass while resting (a little lower and slightly tilted back),
+      // or bob gently while walking so it reads as moving even when standing still-ish
+      const targetY = asleep ? -0.055 : walking ? Math.abs(Math.sin(catWalkPhase)) * 0.07 : 0;
+      cat.position.y = damp(cat.position.y, targetY, 8, dt);
       tailPivot.rotation.z = damp(tailPivot.rotation.z, 0, 6, dt);
+    }
+    // little "Zzz" letters drift up from the cat while it is asleep
+    for (let i = 0; i < zzzSprites.length; i++) {
+      const sp = zzzSprites[i];
+      if (asleep) {
+        const ph = ((t * 0.35 + i / 3) % 1);
+        sp.position.set(-0.15 + Math.sin(ph * 6 + t) * 0.12, 1.55 + ph * 0.9, -0.05);
+        sp.material.opacity = (1 - ph) * 0.85;
+      } else {
+        sp.material.opacity = damp(sp.material.opacity, 0, 6, dt);
+      }
     }
 
     // ----- clouds drift slowly across the sky -----
