@@ -999,7 +999,7 @@
     }
     const dCat = Math.hypot(girlPos.x - cat.position.x, girlPos.z - cat.position.z);
     if (dCat < 2.6) { showMessage('Purr… the little cat is very happy! 🐱', 2600); petTimer = 1.4; spawnHeart(); }   // a heart balloon floats up from the cat
-    else showMessage('Walk closer to the cat first — it likes to roam around the little planet!', 2400);
+    else showMessage('Find a cat...', 2400);   // pressed E with nothing nearby — point her at the cat
   }
 
   // ----- single entry point for the E key / Interact button (works in every state) -----

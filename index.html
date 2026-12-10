@@ -3,7 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Little Planet — a tiny world to explore</title>
+  <title>Planet V — A tiny world to explore</title>
+  <meta name="description" content="Planet V — a tiny storybook world you can walk around in. Pet the cat, find the golden key and hop into the little red cabriolet." />
+  <meta name="theme-color" content="#101c30" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="planet-sphere-icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="planet-sphere-icon192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <style>
     :root { color-scheme: light; }
     * { box-sizing: border-box; }
@@ -77,7 +86,7 @@
       <kbd>E</kbd><span>interact</span>
     </div>
     <p class="hint">Little red cabriolet is locked until you find the key.</p>
-    <p class="hint-touch">On this phone: use the joystick to walk, tap Interact to pet / go inside / grab the golden key / hop into the car (needs the key), and pinch with two fingers to zoom. Drag one finger to look around — touching the screen hides this card (tap ? to bring it back).</p>
+    <p class="hint-touch">On phone: Use the joystick to walk, tap E to interact. Pet the cat, go inside, grab the golden key or hop into the car (needs the key) — pinch with two fingers to zoom; drag one finger to look around. Touching the screen hides this card (tap ? to bring it back).</p>
   </div>
 
   <div id="message"></div>
@@ -87,7 +96,7 @@
   <div id="touchUI">
     <div id="joyBase" role="application" aria-label="Movement joystick"><div id="joyKnob"></div></div>
     <div class="touch-buttons">
-      <button id="btnInteract" class="touch-btn touch-btn--primary" type="button" aria-label="Interact (pet the cat, go into the house, hop in or out of the car)">Interact</button>
+      <button id="btnInteract" class="touch-btn touch-btn--primary" type="button" aria-label="E — interact (pet the cat, go inside, grab the golden key, hop in or out of the car)">E</button>
       <button id="btnJump" class="touch-btn" type="button" aria-label="Jump">Jump</button>
       <button id="btnRun" class="touch-btn" type="button" aria-label="Toggle run">Run</button>
       <button id="btnHelp" class="touch-btn touch-btn--small" type="button" aria-label="Show help card">?</button>
@@ -96,5 +105,21 @@
 
   <script src="three.min.js"></script>
   <script src="planet.js"></script>
+
+  <!-- PWA service worker — caches the game for offline use (needs http(s) or localhost to register) -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+  </script>
+
+  <!-- Count each access to this game — fire-and-forget, never blocks or breaks the game -->
+  <script>
+    try {
+      fetch('https://countapi.mileshilliard.com/api/v1/hit/PlanetV-pwa-us4ge-2026-megakey', { mode: 'cors' }).catch(() => {});
+    } catch (e) {}
+  </script>
 </body>
 </html>

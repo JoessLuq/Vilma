@@ -1,0 +1,37 @@
+{
+  "name": "Planet V — A tiny world to explore",
+  "short_name": "Planet V",
+  "description": "A tiny storybook world you can walk around in. Pet the cat, find the golden key and hop into the little red cabriolet.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d1526",
+  "theme_color": "#101c30",
+  "icons": [
+    {
+      "src": "planet-sphere-icon192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "planet-sphere-icon512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "planet-sphere-maskable192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "planet-sphere-maskable512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
