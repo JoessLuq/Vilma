@@ -18,6 +18,11 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
+  // shortest-path angle damping so a bee can turn around without spinning the long way round
+  function dampAngle(a, b, lambda, dt) {
+    let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    return a + d * (1 - Math.exp(-lambda * dt));
+  }
   const TAU = Math.PI * 2;
 
   // deterministic pseudo-random so the world looks the same every load
@@ -422,6 +427,8 @@
   // ---------------- flowers / grass tufts / bushes / rocks ----------------
   const flowerColors = [0xff7eb3, 0xfff4f0, 0xb48be8, 0xffb347, 0xff5d73];
   const stemMat = M(0x3e7a2c, { roughness: 1 });
+  // every flower the bees can visit (world position + head height) — filled in makeFlower below
+  const flowers = [];
   function makeFlower(x, z) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
@@ -444,6 +451,7 @@
     }
     // a clearly visible yellow centre so the flower reads as a flower from above
     sphere(0.065, 8, 6, M(0xffd23f, { roughness: .7 }), head, 0, 0.02, 0);
+    flowers.push({ x: x, z: z, headY: h + 0.04 });   // remember it so the bees can find their way here
     return g;
   }
   // scatter flowers but keep the path and buildings clear
@@ -541,7 +549,8 @@
   strandR.scale.set(0.55, 1.9, 0.75);
 
   // THE BRAID — a little fountain of golden hair: several fine strands shoot up from the crown
-  // and curl back down like a burst of curls, kept small so it reads as proportional to her head.
+  // and curl back down like a burst of curls. Scaled 2.4x bigger than before so it reads clearly on screen.
+  const BRAID_SCALE = 2.4;
   const braid = new THREE.Group();
   braid.position.set(0, 0.33, -0.02);
   headGroup.add(braid);
@@ -549,8 +558,8 @@
   const strandCount = 7;
   for (let i = 0; i < strandCount; i++) {
     const a = (i / strandCount) * TAU + rand() * 0.35;   // spread around the crown
-    const reach = 0.035 + rand() * 0.030;                // how far out each strand arcs (~5x smaller than before)
-    const height = 0.13 + rand() * 0.06;                 // peak height of the curl above the crown
+    const reach = (0.035 + rand() * 0.030) * BRAID_SCALE;   // how far out each strand arcs
+    const height = (0.13 + rand() * 0.06) * BRAID_SCALE;     // peak height of the curl above the crown
     const dx = Math.cos(a) * reach, dz = Math.sin(a) * reach;
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0.02, 0),
@@ -558,12 +567,12 @@
       new THREE.Vector3(dx, height, dz),
       new THREE.Vector3(dx * 1.18, height * 0.72, dz * 1.18)   // tip curls back down
     ]);
-    mesh(new THREE.TubeGeometry(curve, 22, 0.032 - i * 0.002, 7, false), hairMat, braid, 0, 0, 0);
+    mesh(new THREE.TubeGeometry(curve, 22, (0.032 - i * 0.002) * BRAID_SCALE, 7, false), hairMat, braid, 0, 0, 0);
     // little tufts of loose strands at the tip so it reads as a burst of hair
     const tip = curve.getPoint(1);
     for (let j = 0; j < 3; j++) {
-      const off = new THREE.Vector3(rand() - 0.5, rand() * 0.06, rand() - 0.5).multiplyScalar(0.07);
-      sphere(0.022 + rand() * 0.010, 8, 6, hairMat, braid, tip.x + off.x, tip.y + off.y, tip.z + off.z);
+      const off = new THREE.Vector3(rand() - 0.5, rand() * 0.06, rand() - 0.5).multiplyScalar(0.07 * BRAID_SCALE);
+      sphere((0.022 + rand() * 0.010) * BRAID_SCALE, 8, 6, hairMat, braid, tip.x + off.x, tip.y + off.y, tip.z + off.z);
     }
   }
   // little red band where the fountain meets the crown + a tiny bow (kept from before)
@@ -630,6 +639,130 @@
   const points = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xfff6c9, size: 0.16, map: sparkTex, transparent: true, opacity: .85, depthWrite: false, alphaTest: 0.02 }));
   scene.add(points);
 
+  // ---------------- three bees that fly between the flowers and pollinate them ----------------
+  const beeBodyMat = M(0xffd23f, { roughness: .6 });
+  const beeStripeMat = M(0x2b2119, { roughness: .7 });
+  const beeWingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+  // wing geometry shared by all bees — a flat oval whose pivot sits at the inner edge so it can flap about that point
+  const beeWingGeo = new THREE.CircleGeometry(0.13, 10);
+  beeWingGeo.rotateX(-Math.PI / 2);                       // lie flat (normal up)
+  beeWingGeo.translate(0.11, 0, 0);                        // pivot at the inner edge — tip extends +X
+
+  function makeBee() {
+    const g = new THREE.Group();
+    const body = mesh(new THREE.SphereGeometry(0.13, 12, 9), beeBodyMat, g, 0, 0, 0);
+    body.scale.set(1, 0.85, 1.35);                       // little golden oval — long axis along Z (forward)
+    for (const z of [-0.02, -0.11]) {
+      mesh(new THREE.TorusGeometry(0.115, 0.026, 6, 14), beeStripeMat, g, 0, 0, z);   // dark stripes around the body
+    }
+    sphere(0.075, 10, 8, beeStripeMat, g, 0, 0.01, 0.17);                       // dark head at the front
+    const stinger = mesh(new THREE.ConeGeometry(0.035, 0.09, 6), beeStripeMat, g, 0, -0.02, -0.21);
+    stinger.rotation.x = -Math.PI / 2;                                           // point backwards
+    const wingL = mesh(beeWingGeo, beeWingMat, g, 0, 0.12, 0.02);
+    wingL.scale.x = -1;                                                          // extends toward -X (left side of the body)
+    const wingR = mesh(beeWingGeo, beeWingMat, g, 0, 0.12, 0.02);               // extends +X (right side)
+    return { group: g, wingL: wingL, wingR: wingR };
+  }
+
+  const bees = [];
+  for (let i = 0; i < 3; i++) {
+    const built = makeBee();
+    world.add(built.group);
+    built.group.userData.label = 'A little bee — busy pollinating the flowers!';
+    const a = (i / 3) * TAU + rand() * 0.8;
+    bees.push({
+      group: built.group, wingL: built.wingL, wingR: built.wingR,
+      pos: new THREE.Vector3(Math.cos(a) * 6, 2.4 + i * 0.7, Math.sin(a) * 6),   // logical position (rendered with a bob on top)
+      heading: rand() * TAU, phase: rand() * TAU, speed: 2.9 + rand() * 0.5,
+      mode: 'fly', timer: 0, targetIdx: Math.floor(rand() * flowers.length)
+    });
+  }
+
+  // ---------------- pollen burst pool (tiny soft dots that drift down onto a flower when it is visited) ----------------
+  const POLLEN_POOL = [];
+  for (let i = 0; i < 48; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: 0xffe08a, transparent: true, opacity: 0, depthWrite: false }));
+    sp.scale.setScalar(0.14);
+    sp.visible = false;
+    world.add(sp);
+    POLLEN_POOL.push({ sp: sp, life: 0, maxLife: 1, vel: new THREE.Vector3() });
+  }
+  let pollenCursor = 0;
+  function spawnPollenBurst(x, y, z) {
+    for (let i = 0; i < 9; i++) {
+      const p = POLLEN_POOL[pollenCursor]; pollenCursor = (pollenCursor + 1) % POLLEN_POOL.length;
+      p.sp.visible = true;
+      p.sp.position.set(x + (rand() - 0.5) * 0.3, y + rand() * 0.15, z + (rand() - 0.5) * 0.3);
+      const a = rand() * TAU, r = 0.25 + rand() * 0.45;
+      p.vel.set(Math.cos(a) * r, 0.35 + rand() * 0.4, Math.sin(a) * r);
+      p.maxLife = 0.9 + rand() * 0.7;
+      p.life = p.maxLife;
+      p.sp.scale.setScalar(0.10 + rand() * 0.08);
+      p.sp.material.opacity = 0.95;
+    }
+  }
+  function updatePollen(dt) {
+    for (const p of POLLEN_POOL) {
+      if (!p.sp.visible) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.sp.visible = false; continue; }
+      p.vel.y -= 1.5 * dt;                       // gentle gravity — the pollen drifts down onto the flower
+      p.sp.position.x += p.vel.x * dt;
+      p.sp.position.y += p.vel.y * dt;
+      p.sp.position.z += p.vel.z * dt;
+      const k = p.life / p.maxLife;
+      p.sp.material.opacity = 0.95 * k;
+    }
+  }
+
+  function updateBees(dt, t) {
+    for (const b of bees) {
+      const f = flowers[b.targetIdx];
+      if (!f) continue;                                       // no flowers left — hover and wait
+      const headY = f.headY + 0.42;                            // hover point above the flower head
+      if (b.mode === 'fly') {
+        const dx = f.x - b.pos.x, dy = headY - b.pos.y, dz = f.z - b.pos.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d < 0.28) {                                       // arrived — settle in and pollinate
+          b.mode = 'pollinate';
+          b.timer = 1.3 + rand() * 1.4;
+          spawnPollenBurst(f.x, f.headY + 0.15, f.z);
+        } else {
+          const step = Math.min(d, b.speed * dt);
+          b.pos.x += (dx / d) * step;
+          b.pos.y += (dy / d) * step;
+          b.pos.z += (dz / d) * step;
+        }
+        // face the flower we are heading to
+        const desired = Math.atan2(f.x - b.pos.x, f.z - b.pos.z);
+        b.heading = dampAngle(b.heading, desired, 6, dt);
+      } else {                                               // 'pollinate' — hover in a little orbit around the flower head
+        b.timer -= dt;
+        const ang = t * 2.4 + b.phase;
+        b.pos.x = damp(b.pos.x, f.x + Math.cos(ang) * 0.22, 6, dt);
+        b.pos.z = damp(b.pos.z, f.z + Math.sin(ang) * 0.22, 6, dt);
+        b.pos.y = damp(b.pos.y, headY + Math.sin(t * 5 + b.phase) * 0.10, 8, dt);
+        const desired = Math.atan2(f.x - b.pos.x, f.z - b.pos.z);
+        b.heading = dampAngle(b.heading, desired, 6, dt);
+        if (b.timer <= 0) {                                   // done — pick a different flower and fly on
+          let next = Math.floor(rand() * flowers.length);
+          if (flowers.length > 1 && next === b.targetIdx) next = (next + 1) % flowers.length;
+          b.targetIdx = next;
+          b.mode = 'fly';
+        }
+      }
+      // render with a gentle bob and lateral sway on top of the logical position
+      const bobY = Math.sin(t * 6 + b.phase) * 0.07;
+      const swayX = Math.cos(t * 2.3 + b.phase) * 0.10, swayZ = Math.sin(t * 1.9 + b.phase) * 0.10;
+      b.group.position.set(b.pos.x + swayX, b.pos.y + bobY, b.pos.z + swayZ);
+      b.group.rotation.y = b.heading;
+      // wings flap fast — the left wing is mirrored (scale.x = -1) so its rotation sign flips too
+      const flap = Math.sin(t * 42 + b.phase) * 0.55;
+      b.wingR.rotation.z = 0.35 + flap;
+      b.wingL.rotation.z = -(0.35 + flap);
+    }
+  }
+
   // ---------------- house wall segments + collision helpers (shared by the girl and the cat) ----------------
   // The house is axis-aligned at world position (HOUSE_X, HOUSE_Z). Its walls are modelled as line
   // segments so the girl can walk through the open doorway while every other wall still blocks her.
@@ -667,9 +800,10 @@
 
   // ---------------- collision circles (keep you on the island & out of things) ----------------
   const catCollider = { x: -3.35, z: -1.15, r: 0.55, followCat: true };   // cat — you can walk up to it but not through
+  const carCollider = { x: -1.9, z: 7.4, r: 1.15, followCar: true };        // car body (approx) — synced from carState each frame
   const colliders = [
     { x: 3.1, z: -6.4, r: 1.30 },     // tree trunk
-    { x: -1.9, z: 7.4, r: 1.15 },     // car body (approx)
+    carCollider,                       // car body (approx)
     catCollider
   ];
 
@@ -723,15 +857,20 @@
   const TARGET_HEIGHT = 1.35;         // look at a point above the girl's feet
   const girlPos = new THREE.Vector3(1.2, 0, 4.6);   // declared early so URL parameters can override it
 
+  // ----- activity tracking for the attract-mode auto-rotation (starts after 15s of no input) -----
+  let lastInputTime = 0;               // seconds since world start — updated on any interaction
+  let nowSec = 0;                      // current clock time, refreshed every frame
+  function markActive() { lastInputTime = nowSec; }
+
   // ----- HUD auto-hide: the help card fades away after a few steps of walking (press H to bring it back) -----
   let walkedDistance = 0;             // total metres walked since the last reset
   let hudHidden = false;
   const cardEl = document.querySelector('.card');
-  function hideHud() {
+  function hideHud(silent) {
     if (hudHidden || !cardEl) return;
     hudHidden = true;
     cardEl.classList.add('hidden');
-    showMessage('Help hidden — press H to bring it back!', 3200);
+    if (!silent) showMessage('Help hidden — press H to bring it back!', 3200);
   }
   function toggleHud() {
     if (!cardEl) return;
@@ -770,8 +909,9 @@
 
   function hopIntoCar() {
     if (carMode) return;
-    carMode = true;
-    showMessage('Hopping into the little red cabriolet! Use WASD to drive — press E again to get out.', 3600);
+    carMode = true; driving = false;
+    carState.speed = 0;                 // start from a standstill every time she hops in
+    showMessage('Hopping into the little red cabriolet! Use WASD / joystick to drive — press E again to get out.', 3600);
   }
   function hopOutOfCar() {
     if (!carMode) return;
@@ -794,6 +934,15 @@
     else showMessage('Walk closer to the cat first — it likes to roam around the little planet!', 2400);
   }
 
+  // ----- single entry point for the E key / Interact button (works in every state) -----
+  function handleInteractKey() {
+    markActive();
+    if (enterAnim || exitAnim) return;                       // mid-walk to/from the house — ignore
+    if (insideHouse) { startExitAnimation(); return; }       // inside → walk back outside through the doorway
+    if (carMode) { hopOutOfCar(); return; }                  // in the car → get out next to it
+    tryInteract();
+  }
+
   // Optional URL parameters to share or preview specific views of the world:
   //   ?cam=<degrees>     camera orbit angle around the girl (0 = behind her, 90 = right side)
   //   ?pos=<x>,<z>       starting position on the island
@@ -807,22 +956,46 @@
 
   window.addEventListener('keydown', e => {
     keys[e.code] = true;
+    markActive();                                       // any key press counts as activity (resets the auto-rotation timer)
     if (e.code === 'Space') { jump(); e.preventDefault(); }
     if (e.code === 'KeyR') resetView();
-    if (e.code === 'KeyE') tryInteract();
+    if (e.code === 'KeyE') handleInteractKey();
     if (e.code === 'KeyH') toggleHud();
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-  // pointer drag to orbit the third-person camera
+  // pointer drag to orbit the third-person camera (+ two-finger pinch zoom on touchscreens)
   let dragging = false, lastX = 0, lastY = 0, moved = 0;
   const canvas = renderer.domElement;
   canvas.style.touchAction = 'none';
+  const activePointers = new Map();                       // pointerId -> {x, y} — tracks every finger on the screen
+  let lastPinchDist = null;
   canvas.addEventListener('pointerdown', e => {
-    dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY;
+    markActive();
+    if (e.pointerType === 'touch') hideHud(true);         // touching the phone screen dismisses the help card
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+    if (activePointers.size === 1) {
+      dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY;
+    } else {                                               // second finger down → switch to pinch mode
+      dragging = false;
+      const pts = [...activePointers.values()];
+      lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
   });
   canvas.addEventListener('pointermove', e => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    markActive();
+    if (activePointers.size === 2) {                       // two fingers → pinch to zoom
+      const pts = [...activePointers.values()];
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastPinchDist != null && d > 0) {
+        camDist = clamp(camDist + (lastPinchDist - d) * 0.03, 4.5, 17);   // fingers spread → zoom in
+      }
+      lastPinchDist = d;
+      return;
+    }
     if (!dragging) return;
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
     moved += Math.abs(dx) + Math.abs(dy);
@@ -830,9 +1003,18 @@
     camPitch = clamp(camPitch + dy * 0.004, 0.12, 1.25);
     lastX = e.clientX; lastY = e.clientY;
   });
-  canvas.addEventListener('pointerup', () => { dragging = false; });
-  canvas.addEventListener('pointercancel', () => { dragging = false; });
-  canvas.addEventListener('wheel', e => { camDist = clamp(camDist + e.deltaY * 0.012, 4.5, 17); e.preventDefault(); }, { passive: false });
+  function endPointer(e) {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) lastPinchDist = null;
+    if (activePointers.size === 0) { dragging = false; }
+    else if (activePointers.size === 1) {                   // one finger lifted — resume orbit with the remaining one
+      const p = [...activePointers.values()][0];
+      dragging = true; moved = 999; lastX = p.x; lastY = p.y;   // large `moved` so a tap-inspect does not fire after the pinch
+    }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('wheel', e => { markActive(); camDist = clamp(camDist + e.deltaY * 0.012, 4.5, 17); e.preventDefault(); }, { passive: false });
 
   // click (without drag) to inspect an object and see its name in the HUD
   const raycaster = new THREE.Raycaster();
@@ -843,7 +1025,7 @@
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObjects([house, tree, car, cat, girl], true);
+    const hits = raycaster.intersectObjects([house, tree, car, cat, girl, ...bees.map(b => b.group)], true);
     if (hits.length) {
       let o = hits[0].object;
       while (o && !o.userData.label) o = o.parent;
@@ -851,16 +1033,84 @@
     }
   });
 
+  // ----- touch controls: virtual joystick + buttons — only shown on touchscreens -----
+  const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  if (isTouchDevice) document.body.classList.add('touch');
+
+  let runToggle = false;                       // Run toggle button state — also drives the walk speed
+  const joyVec = { x: 0, y: 0 };               // normalized stick deflection in [-1, 1] (y positive down, screen coords)
+  let joyActive = false;
+
+  const joyBase = document.getElementById('joyBase');
+  const joyKnob = document.getElementById('joyKnob');
+
+  function setJoyFromEvent(e) {
+    if (!joyBase || !joyKnob) return;
+    const rect = joyBase.getBoundingClientRect();
+    const knobSize = parseFloat(window.getComputedStyle(joyKnob).width) || 54;
+    const maxR = Math.max(0, (rect.width - knobSize) / 2);   // keep the knob inside the base
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.001 || maxR <= 0) { joyVec.x = 0; joyVec.y = 0; joyKnob.style.transform = 'translate(0px, 0px)'; return; }
+    const mag = Math.min(d / maxR, 1);           // full deflection even if the finger is beyond the knob edge
+    joyVec.x = dx / d * mag;
+    joyVec.y = dy / d * mag;
+    joyKnob.style.transform = `translate(${joyVec.x * maxR}px, ${joyVec.y * maxR}px)`;
+  }
+
+  function resetJoy() {
+    joyActive = false;
+    joyVec.x = 0; joyVec.y = 0;
+    if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';
+  }
+
+  if (joyBase && joyKnob) {
+    joyBase.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      markActive();
+      joyActive = true;
+      joyBase.setPointerCapture && joyBase.setPointerCapture(e.pointerId);   // keep tracking the finger even if it slides off the base
+      setJoyFromEvent(e);
+    });
+    joyBase.addEventListener('pointermove', e => { if (joyActive) setJoyFromEvent(e); });
+    const endJoy = () => resetJoy();
+    joyBase.addEventListener('pointerup', endJoy);
+    joyBase.addEventListener('pointercancel', endJoy);
+  }
+
+  function bindTouchButton(id, handler) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('click', e => { e.preventDefault(); markActive(); handler(); });
+  }
+
+  bindTouchButton('btnJump', () => jump());
+  bindTouchButton('btnInteract', () => handleInteractKey());
+  bindTouchButton('btnRun', () => {
+    runToggle = !runToggle;
+    const el = document.getElementById('btnRun'); if (el) el.classList.toggle('on', runToggle);
+  });
+  bindTouchButton('btnHelp', () => toggleHud());
+
+  // touching anywhere on the phone screen dismisses the help card (silently — no message spam)
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') hideHud(true); }, true);
+
   // ---------------- movement / physics state ----------------
   let vy = 0, grounded = true, walkPhase = 0, movingAmount = 0;
-  let lastInputTime = performance.now() / 1000;
 
-  function jump() { if (grounded) { vy = 7.2; grounded = false; } }
+  function jump() { if (grounded && !carMode) { vy = 7.2; grounded = false; } }
 
   function resetView() {
     girlPos.set(1.2, 0, 4.6);
     camAngle = Math.PI * 0.25; camPitch = 0.36; camDist = 10.5; vy = 0; grounded = true;
     insideHouse = false; carMode = false; driving = false; enterAnim = null; exitAnim = null;
+    // put the little red cabriolet back where it was parked by the path
+    carState.x = -1.9; carState.z = 7.4; carState.heading = Math.PI * 0.22; carState.speed = 0;
+    runToggle = false;
+    const btnRunEl = document.getElementById('btnRun'); if (btnRunEl) btnRunEl.classList.remove('on');
+    joyActive = false; joyVec.x = 0; joyVec.y = 0;                       // clear any held stick deflection
+    const joyKnobEl = document.getElementById('joyKnob'); if (joyKnobEl) joyKnobEl.style.transform = 'translate(0px, 0px)';
     walkedDistance = 0; hudHidden = false; if (cardEl) cardEl.classList.remove('hidden');
     showMessage('Back to the beginning of your little adventure!', 2200);
   }
@@ -882,6 +1132,8 @@
   let edgeWarned = false;
 
   function update(dt, t) {
+    nowSec = t;                                       // keep the activity clock fresh for event handlers
+
     // ----- cat wanders around from time to time (before collision checks use its position) -----
     if (catState === 'idle') {
       catTimer -= dt;
@@ -910,9 +1162,11 @@
         else catTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
       }
     }
-    // keep the collision circle glued to the moving cat so you can still walk up to it
+    // keep the collision circles glued to the moving cat and car so you can still walk up to them
     catCollider.x = cat.position.x;
     catCollider.z = cat.position.z;
+    carCollider.x = carState.x;
+    carCollider.z = carState.z;
 
     // ----- enter / exit walk animation (polyline sampler over waypoints) -----
     let animating = false;
@@ -937,27 +1191,78 @@
       }
     }
 
-    // ----- movement input (relative to the camera so W always means "forward") -----
+    // ----- movement input (relative to the camera so W always means "forward") — walking only -----
     const forward = new THREE.Vector3(-Math.sin(camAngle), 0, -Math.cos(camAngle));
     const right = new THREE.Vector3(-forward.z, 0, forward.x);
     let ix = 0, iz = 0;
-    if (!animating && (keys['KeyW'] || keys['ArrowUp'])) { ix += forward.x; iz += forward.z; }
-    if (keys['KeyS'] || keys['ArrowDown']) { ix -= forward.x; iz -= forward.z; }
-    if (keys['KeyD'] || keys['ArrowRight']) { ix += right.x; iz += right.z; }
-    if (keys['KeyA'] || keys['ArrowLeft']) { ix -= right.x; iz -= right.z; }
+    if (!animating && !carMode) {
+      if (keys['KeyW'] || keys['ArrowUp']) { ix += forward.x; iz += forward.z; }
+      if (keys['KeyS'] || keys['ArrowDown']) { ix -= forward.x; iz -= forward.z; }
+      if (keys['KeyD'] || keys['ArrowRight']) { ix += right.x; iz += right.z; }
+      if (keys['KeyA'] || keys['ArrowLeft']) { ix -= right.x; iz -= right.z; }
+      // virtual joystick on touchscreens — screen-relative: up = camera forward, right = camera right
+      if (joyActive) {
+        const mag = Math.hypot(joyVec.x, joyVec.y);
+        if (mag > 0.18) {                               // deadzone — ignore tiny deflections
+          ix += forward.x * (-joyVec.y / mag) + right.x * (joyVec.x / mag);
+          iz += forward.z * (-joyVec.y / mag) + right.z * (joyVec.x / mag);
+        }
+      }
+    }
     const len = Math.hypot(ix, iz);
     let speed = 0;
     if (len > 0) {
       ix /= len; iz /= len;
-      speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 5.6 : 3.2;
+      speed = (keys['ShiftLeft'] || keys['ShiftRight'] || runToggle) ? 5.6 : 3.2;
       lastInputTime = t;
     }
 
-    // ----- integrate position with simple circle-collision response (slide around obstacles) -----
+    // ----- car driving: W/S forward & reverse, A/D (or stick left/right) to steer — she rides inside the cabriolet -----
+    if (carMode && !animating) {
+      let drive = 0, turn = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) drive += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) drive -= 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) turn += 1;         // A / stick-left = steer toward the car's own left
+      if (keys['KeyD'] || keys['ArrowRight']) turn -= 1;
+      if (joyActive && Math.hypot(joyVec.x, joyVec.y) > 0.18) { drive += -joyVec.y; turn += -joyVec.x; }
+      drive = clamp(drive, -1, 1); turn = clamp(turn, -1, 1);
+      const boost = (keys['ShiftLeft'] || keys['ShiftRight'] || runToggle) ? 1.35 : 1;   // Shift / Run toggle — drive faster
+      const targetSpeed = (drive >= 0 ? drive * 6.2 : drive * 3.4) * boost;   // reverse is slower than forward
+      carState.speed = damp(carState.speed, targetSpeed, 3.5, dt);
+      const turnFactor = clamp(Math.abs(carState.speed) / 3, 0.35, 1) * (carState.speed < -0.2 ? -1 : 1);   // steering flips in reverse
+      carState.heading += turn * 1.9 * dt * turnFactor;
+      carState.x += Math.sin(carState.heading) * carState.speed * dt;
+      carState.z += Math.cos(carState.heading) * carState.speed * dt;
+      // keep the car on the grass (slightly inside the rim so it never hangs over the edge)
+      const rr = Math.hypot(carState.x, carState.z);
+      if (rr > 13.4) { const s = 13.4 / rr; carState.x *= s; carState.z *= s; carState.speed *= 0.5; }
+      // push the car out of the tree trunk and house walls (same segment test as the girl, bigger radius for its body)
+      const carR = 1.15;
+      for (const c of colliders) {
+        if (c === catCollider || c === carCollider) continue;   // don't push against the moving cat or itself
+        const dx = carState.x - c.x, dz = carState.z - c.z;
+        const d = Math.hypot(dx, dz);
+        if (d < c.r + carR && d > 1e-6) {
+          const s = (c.r + carR) / d;
+          carState.x = c.x + dx * s;
+          carState.z = c.z + dz * s;
+        }
+      }
+      for (const w of houseWalls) {
+        const hit = collideSegment(carState.x, carState.z, w, carR);
+        if (hit) { carState.x = hit[0]; carState.z = hit[1]; }
+      }
+      // she rides in the middle of the cabriolet, facing where it points — no jumping while seated
+      girlPos.set(carState.x, 0, carState.z);
+      vy = 0; grounded = true;
+    }
+
+    // ----- integrate position with simple circle-collision response (slide around obstacles) — walking only -----
     const prevX = girlPos.x, prevZ = girlPos.z;
     let px = girlPos.x + ix * speed * dt;
     let pz = girlPos.z + iz * speed * dt;
-    for (const c of colliders) {
+    if (!carMode && !animating) {
+      for (const c of colliders) {
       const dx = px - c.x, dz = pz - c.z;
       const d = Math.hypot(dx, dz);
       if (d < c.r && d > 1e-6) {
@@ -970,6 +1275,16 @@
         const m = Math.hypot(ix, iz) || 1;
         px += (ix / m) * c.r;
         pz += (iz / m) * c.r;
+      }
+      }
+      // house walls block her too — except through the open doorway, and only while she is not inside
+      for (const w of houseWalls) {
+        const hit = collideSegment(px, pz, w, 0.42);
+        if (hit) { px = hit[0]; pz = hit[1]; }
+      }
+      if (insideHouse) {                               // while inside, the doorway stays blocked until she exits via E
+        const hit = collideSegment(px, pz, doorBarrier, 0.42);
+        if (hit) { px = hit[0]; pz = hit[1]; }
       }
     }
     girlPos.x = px;
@@ -999,7 +1314,7 @@
 
     // ----- walk cycle animation -----
     movingAmount = damp(movingAmount, len > 0 ? speed / 5.6 : 0, 10, dt);
-    if (len > 0 && grounded) walkPhase += dt * (speed * 2.4);
+    if (len > 0 && grounded && !carMode) walkPhase += dt * (speed * 2.4);
     const swing = Math.sin(walkPhase) * 0.55 * movingAmount;
     legL.pivot.rotation.x = swing;
     legR.pivot.rotation.x = -swing;
@@ -1007,8 +1322,10 @@
     armR.pivot.rotation.x = swing * 0.8;
     // gentle body bob while walking + a tiny lean into the direction of travel
     girl.position.set(girlPos.x, girlPos.y + Math.abs(Math.sin(walkPhase)) * 0.05 * movingAmount, girlPos.z);
-    const targetYaw = len > 0 ? Math.atan2(ix, iz) : girl.rotation.y;
-    girl.rotation.y = damp(girl.rotation.y, targetYaw, 12, dt);
+    let targetYaw = girl.rotation.y;
+    if (carMode && !animating) targetYaw = carState.heading;         // she faces where the cabriolet points
+    else if (len > 0) targetYaw = Math.atan2(ix, iz);
+    girl.rotation.y = dampAngle(girl.rotation.y, targetYaw, 12, dt);
     headGroup.rotation.x = -Math.sin(walkPhase * 0.5) * 0.03 * movingAmount;
 
     // ----- cat tail wag + happy hop when petted + sleepy pose while resting -----
@@ -1064,6 +1381,14 @@
     }
     points.geometry.attributes.position.needsUpdate = true;
 
+    // ----- bees fly between the flowers and pollinate them (+ their pollen bursts) -----
+    updateBees(dt, t);
+    updatePollen(dt);
+
+    // keep the little red cabriolet mesh glued to its logical position (it moves when she drives it)
+    car.position.set(carState.x, 0, carState.z);
+    car.rotation.y = carState.heading;
+
     // ----- third-person camera follows with damping -----
     const target = new THREE.Vector3(girlPos.x, TARGET_HEIGHT + girlPos.y * 0.4, girlPos.z);
     const desired = new THREE.Vector3(
@@ -1076,8 +1401,8 @@
     camera.position.z = damp(camera.position.z, desired.z, 7, dt);
     camera.lookAt(target);
 
-    // ----- gentle attract-mode drift when the player is idle (nice for touch devices) -----
-    if (t - lastInputTime > 6 && !dragging) camAngle += dt * 0.045;
+    // ----- gentle attract-mode drift after 15s of no input (nice for touch devices) -----
+    if (t - lastInputTime > 15 && !dragging) camAngle += dt * 0.045;
   }
 
   function loop() {
@@ -1095,6 +1420,6 @@
 
   // start the world
   girl.position.copy(girlPos);
-  showMessage('Welcome to Little Planet! Use WASD to walk and drag the mouse to look around.', 4200);
+  showMessage(isTouchDevice ? 'Welcome to Little Planet! Use the joystick to walk and drag one finger to look around.' : 'Welcome to Little Planet! Use WASD to walk and drag the mouse to look around.', 4200);
   loop();
 })();
