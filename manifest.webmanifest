@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0d1526",
-  "theme_color": "#101c30",
+  "background_color": "#a8d9f2",
+  "theme_color": "#4a90d9",
   "icons": [
     {
       "src": "planet-sphere-icon192.png",

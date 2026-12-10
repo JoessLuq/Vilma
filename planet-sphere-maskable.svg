@@ -1,23 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="spaceM" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#263a63"/>
-      <stop offset="55%" stop-color="#17253f"/>
-      <stop offset="100%" stop-color="#0d1526"/>
+    <linearGradient id="skyM" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4a90d9"/>
+      <stop offset="55%" stop-color="#a8d9f2"/>
+      <stop offset="100%" stop-color="#ffe9c4"/>
     </linearGradient>
-    <radialGradient id="oceanGradM" cx="38%" cy="30%" r="78%">
-      <stop offset="0%" stop-color="#8fd4f7"/>
-      <stop offset="45%" stop-color="#3f8fd2"/>
-      <stop offset="100%" stop-color="#1c4e80"/>
+    <radialGradient id="sunGlowM" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff3b0" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#ffe08a" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ffe08a" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="landGradM" x1="0" y1="0" x2="0.6" y2="1">
-      <stop offset="0%" stop-color="#8fd06a"/>
-      <stop offset="55%" stop-color="#4f9c38"/>
+    <radialGradient id="grassGradM" cx="38%" cy="30%" r="78%">
+      <stop offset="0%" stop-color="#b5e88a"/>
+      <stop offset="45%" stop-color="#58b368"/>
       <stop offset="100%" stop-color="#2e6b26"/>
-    </linearGradient>
+    </radialGradient>
     <radialGradient id="shadeGradM" cx="50%" cy="50%" r="50%">
-      <stop offset="62%" stop-color="#000000" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#06101f" stop-opacity="0.55"/>
+      <stop offset="60%" stop-color="#14300f" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#14300f" stop-opacity="0.28"/>
     </radialGradient>
     <clipPath id="sphereClipM"><circle cx="256" cy="256" r="112"/></clipPath>
     <filter id="softGlowM" x="-40%" y="-40%" width="180%" height="180%">
@@ -26,40 +26,66 @@
   </defs>
 
   <!-- full-bleed background (maskable safe zone is the central circle) -->
-  <rect x="0" y="0" width="512" height="512" fill="url(#spaceM)"/>
+  <rect x="0" y="0" width="512" height="512" fill="url(#skyM)"/>
 
-  <!-- stars -->
-  <g fill="#ffffff">
-    <circle cx="60" cy="70" r="3.2" opacity="0.95"/>
-    <circle cx="150" cy="46" r="2.1" opacity="0.7"/>
-    <circle cx="440" cy="66" r="3.4" opacity="0.9"/>
-    <circle cx="470" cy="150" r="2.2" opacity="0.65"/>
-    <circle cx="46" cy="200" r="2.4" opacity="0.75"/>
-    <circle cx="80" cy="440" r="3" opacity="0.85"/>
-    <circle cx="436" cy="420" r="2.6" opacity="0.8"/>
-    <circle cx="360" cy="462" r="2.1" opacity="0.65"/>
-    <circle cx="170" cy="452" r="2.4" opacity="0.7"/>
+  <!-- sun glow -->
+  <circle cx="398" cy="108" r="110" fill="url(#sunGlowM)"/>
+  <circle cx="398" cy="108" r="26" fill="#fff3b0"/>
+
+  <!-- clouds -->
+  <g fill="#ffffff" opacity="0.82">
+    <ellipse cx="118" cy="96" rx="46" ry="16"/>
+    <ellipse cx="150" cy="84" rx="34" ry="14"/>
+  </g>
+  <g fill="#ffffff" opacity="0.6">
+    <ellipse cx="318" cy="172" rx="38" ry="12"/>
+    <ellipse cx="348" cy="162" rx="26" ry="10"/>
   </g>
 
-  <!-- atmosphere glow behind the sphere -->
-  <circle cx="256" cy="256" r="120" fill="#7ec8f2" opacity="0.5" filter="url(#softGlowM)"/>
+  <!-- soft atmosphere glow behind the sphere -->
+  <circle cx="256" cy="256" r="120" fill="#ffffff" opacity="0.55" filter="url(#softGlowM)"/>
 
-  <!-- the planet — a sphere -->
-  <circle cx="256" cy="256" r="112" fill="url(#oceanGradM)"/>
+  <!-- the planet — a sphere of grass -->
+  <circle cx="256" cy="256" r="112" fill="url(#grassGradM)"/>
   <g clip-path="url(#sphereClipM)">
-    <ellipse cx="212" cy="206" rx="62" ry="42" fill="url(#landGradM)"/>
-    <ellipse cx="300" cy="306" rx="52" ry="34" fill="url(#landGradM)" opacity="0.95"/>
-    <ellipse cx="318" cy="188" rx="26" ry="17" fill="url(#landGradM)" opacity="0.9"/>
+    <ellipse cx="212" cy="206" rx="62" ry="42" fill="#8fd06a" opacity="0.55"/>
+    <ellipse cx="300" cy="306" rx="52" ry="34" fill="#3f7a2e" opacity="0.45"/>
     <g fill="#ffffff" opacity="0.85">
       <ellipse cx="222" cy="282" rx="38" ry="10"/>
       <ellipse cx="244" cy="274" rx="24" ry="8"/>
     </g>
-    <g fill="#ffffff" opacity="0.6">
-      <ellipse cx="312" cy="232" rx="30" ry="8"/>
-      <ellipse cx="330" cy="226" rx="18" ry="6"/>
-    </g>
     <circle cx="256" cy="256" r="112" fill="url(#shadeGradM)"/>
   </g>
-  <path d="M 151.7 228.0 A 108 108 0 0 1 228.0 151.7" fill="none" stroke="#bfe6ff" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
-  <circle cx="256" cy="256" r="112" fill="none" stroke="#bfe6ff" stroke-opacity="0.35" stroke-width="2.5"/>
+  <path d="M 151.7 228.0 A 108 108 0 0 1 228.0 151.7" fill="none" stroke="#e8f6ff" stroke-width="6" stroke-linecap="round" opacity="0.95"/>
+  <circle cx="256" cy="256" r="112" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2.5"/>
+
+  <!-- big house standing on the top of the sphere -->
+  <g transform="translate(205,156) rotate(-27)">
+    <polygon points="-36,-34 36,-34 0,-60" fill="#c65b45"/>
+    <rect x="-25" y="-37" width="50" height="37" rx="3" fill="#f5e3b8"/>
+    <circle cx="-16" cy="-27" r="5.2" fill="#bfe3f2"/>
+    <rect x="-6" y="-20" width="12" height="20" rx="1.5" fill="#7a5238"/>
+  </g>
+
+  <!-- big tree on the right shoulder of the sphere -->
+  <g transform="translate(315,161) rotate(32)">
+    <rect x="-4" y="-20" width="8" height="20" rx="2.5" fill="#7a5238"/>
+    <circle cx="0" cy="-40" r="26" fill="#3f8f3a"/>
+    <circle cx="-9" cy="-48" r="10" fill="#55a844" opacity="0.85"/>
+  </g>
+
+  <!-- little orange cat sitting on the top of the sphere -->
+  <g transform="translate(270,145) rotate(7)">
+    <path d="M -10 -6 Q -22 -5 -20 2" fill="none" stroke="#e8964a" stroke-width="5.5" stroke-linecap="round"/>
+    <ellipse cx="0" cy="-12" rx="11" ry="13" fill="#e8964a"/>
+    <ellipse cx="0" cy="-7" rx="6" ry="8" fill="#f7e3c2"/>
+    <polygon points="-6,-31 -9,-42 -1,-34" fill="#e8964a"/>
+    <polygon points="6,-31 9,-42 1,-34" fill="#e8964a"/>
+    <circle cx="0" cy="-27" r="8.5" fill="#e8964a"/>
+    <circle cx="-3.5" cy="-28" r="1.4" fill="#2b2119"/>
+    <circle cx="3.5" cy="-28" r="1.4" fill="#2b2119"/>
+    <polygon points="0,-24 -1.8,-22.6 1.8,-22.6" fill="#e06a7a"/>
+    <ellipse cx="-4.5" cy="-2.5" rx="3.5" ry="2.2" fill="#f7e3c2"/>
+    <ellipse cx="4.5" cy="-2.5" rx="3.5" ry="2.2" fill="#f7e3c2"/>
+  </g>
 </svg>

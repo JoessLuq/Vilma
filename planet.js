@@ -1636,6 +1636,6 @@
 
   // start the world
   girl.position.copy(girlPos);
-  showMessage(isTouchDevice ? 'Welcome to Little Planet! Use the joystick to walk and drag one finger to look around.' : 'Welcome to Little Planet! Use WASD to walk and drag the mouse to look around.', 4200);
+  showMessage('GTA 6 killer game!', 4200);
   loop();
 })();
