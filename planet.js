@@ -4,7 +4,7 @@
 
    Controls (desktop):
      W A S D / arrow keys ........ walk (always runs — no slow mode)
-     Shift .................. interact: catch the chicken, collect eggs, fill the basket, enter the house, pick up the key, hop in the car
+     Shift .................. interact: catch the chicken, collect eggs, fill the basket, open/close the door, pick up the key, hop in the car
      Space .................. jump
      Mouse drag ......... look around (third-person camera)
      R .................. reset position & camera angle
@@ -939,7 +939,7 @@
     { ax: HOUSE_X - 1.8, az: HOUSE_Z - 1.5, bx: HOUSE_X - 1.8, bz: HOUSE_Z + 1.5 },            // left wall
     { ax: HOUSE_X + 1.8, az: HOUSE_Z - 1.5, bx: HOUSE_X + 1.8, bz: HOUSE_Z + 1.5 }             // right wall
   ];
-  // An invisible barrier across the doorway — only blocks while she is inside the house.
+  // An invisible barrier across the doorway — blocks walking movement while the door is shut (an open one lets her through).
   const doorBarrier = { ax: HOUSE_X - DOOR_W / 2, az: HOUSE_Z + 1.5, bx: HOUSE_X + DOOR_W / 2, bz: HOUSE_Z + 1.5 };
 
   // Push a point out of a line segment (circle vs. segment) — returns the corrected [x, z] or null.
@@ -982,7 +982,8 @@
 
   // Obstacles the chicken must avoid: every wall segment of the house plus the tree trunk and car body.
   function catObstacles() {
-    return [...houseWalls, ...colliders.filter(c => !c.followCat && !c.followOzzy), ...aliveFenceSegments()];
+    // a shut door blocks the animals from entering/exiting through the doorway — an open one lets them pass
+    return [...houseWalls, ...colliders.filter(c => !c.followCat && !c.followOzzy), ...aliveFenceSegments(), ...(doorOpen ? [] : [doorBarrier])];
   }
 
   // A straight line from a to b is clear of the girl if no sampled point (excluding the very start) comes within ~4.5 m of her —
@@ -1021,6 +1022,11 @@
     for (const w of houseWalls) {
       const hit = collideSegment(px, pz, w, radius);
       if (hit) { px = hit[0]; pz = hit[1]; }
+    }
+    // a shut door blocks the animals from entering/exiting through the doorway — an open one lets them pass
+    if (!doorOpen) {
+      const hitDoor = collideSegment(px, pz, doorBarrier, radius);
+      if (hitDoor) { px = hitDoor[0]; pz = hitDoor[1]; }
     }
     for (const s of aliveFenceSegments()) {
       const hit = collideSegment(px, pz, s, radius);
@@ -1071,7 +1077,16 @@
   let eggsInBasket = 0;                   // how many eggs are in the basket (5 → it lowers and opens the house door)
   let basketFull = false;                 // true once five eggs are in — the basket has lowered and the door is open
   let basketAnim = null;                  // { t, dur } while the basket slides down on its ropes
-  let doorAnim = null;                    // { t, dur } while the wooden door swings open
+  let doorAnim = null;                    // { t, dur, from, to } while the wooden door swings open or shut
+  let doorOpen = false;                   // true while the wooden door is open — she can walk through the doorway (and animals too)
+
+  // Start a smooth swing of the wooden door toward its target state. Retargeting mid-swing is allowed, so rapid presses feel responsive.
+  function startDoorSwing(open) {
+    const target = open ? -2.05 : 0;                       // swings toward the path side / shut again
+    if (doorOpen === open && !doorAnim) return;            // already in that state — nothing to do
+    doorAnim = { t: 0, dur: 1.6, from: doorGroup.rotation.y, to: target };
+    doorOpen = open;                                       // the way through opens/closes as soon as the swing starts
+  }
 
   function makeEggMesh() {
     const g = new THREE.Group();
@@ -1178,7 +1193,7 @@
     }
   }
 
-  // ----- apple boost: each eaten apple gives +5s of moving speed (capped at 30s total) — a thin bar on top shows the remaining time -----
+  // ----- apple boost: each eaten apple gives +10s of moving speed (capped at 30s total) — a thin bar on top shows the remaining time -----
   let boostTime = 0;                       // seconds of boost left (max 30)
 
   // ----- fenced area on the east side of the island — locks a second grey and white cat (Ozzy); destroying any segment with the car frees him -----
@@ -1263,7 +1278,8 @@
   colliders.push(ozzyCollider);
 
   function ozzyObstacles() {
-    return [...houseWalls, ...aliveFenceSegments()];
+    // a shut door blocks Ozzy from entering/exiting through the doorway — an open one lets him pass
+    return [...houseWalls, ...aliveFenceSegments(), ...(doorOpen ? [] : [doorBarrier])];
   }
 
   function ozzyPathClear(a, b) {
@@ -1388,14 +1404,18 @@
   const TARGET_HEIGHT = 1.35;         // look at a point above the girl's feet
   const girlPos = new THREE.Vector3(1.2, 0, 4.6);   // declared early so URL parameters can override it
 
-  // ----- follow camera state — trails behind her motion like a drone (lagged heading + manual-override grace window) -----
-  let smoothedHeading = Math.PI;        // lagged copy of her facing — the camera swings around this, not the raw input direction
+  // ----- follow camera state — trails behind her motion like a drone (stability delay + manual-override grace window) -----
   let lastDragEndTime = -10;            // game time of the last orbit drag release (manual-override grace window)
-  const CAM_FOLLOW_LAMBDA = 2.6;        // how fast the camera swings around behind her direction of travel
-  const HEADING_LAG_LAMBDA = 3.5;       // lag between her facing and the smoothed heading used for follow
+  const CAM_FOLLOW_LAMBDA = 2.7;        // how fast the camera swings around behind her direction of travel — exponential approach stays smooth while rotating ~3x faster
   const LATERAL_OFFSET = 1.4;           // slight sideways shift of the look-at point — she is never dead-centre from directly behind
+  let stableSince = -1;                 // game time when continuous steady (non-turning) movement began — used to delay the camera's reaction
+  const MOVING_DELAY = 0.6;             // seconds of steady movement before the camera starts swinging around her
+  const FOLLOW_DEADZONE = 0.15;         // radians — ignore tiny heading differences so the camera doesn't micro-jitter while she walks straight
+  let prevGirlYaw = girl.rotation.y;    // previous frame's facing, used to detect turns (resets the stability timer)
+  const ATTRACT_SPEED = 0.1;           // radians per second — how fast the attract-mode camera swings around behind her
+  const ATTRACT_DELAY = 3;             // seconds of no input before the attract-mode auto-rotation starts
 
-  // ----- activity tracking for the attract-mode auto-rotation (starts after 15s of no input) -----
+  // ----- activity tracking for the attract-mode auto-rotation (starts after a few seconds of no input) -----
   let lastInputTime = 0;               // seconds since world start — updated on any interaction
   let nowSec = 0;                      // current clock time, refreshed every frame
   function markActive() { lastInputTime = nowSec; }
@@ -1418,32 +1438,11 @@
     cardEl.classList.toggle('hidden', hudHidden);
   }
 
-  // ----- interaction state: walking / inside the house / riding in the car -----
-  let insideHouse = false;                       // she is currently inside the little house
+  // ----- interaction state: riding in the car / inside the house (via an open door) -----
   let hasKey = false;                             // she found the little golden key inside the house (needed to hop into the car)
-  let houseUnlocked = false;                      // true once five eggs are in the basket — the door swings open and she can enter
+  let houseUnlocked = false;                      // true once five eggs are in the basket — the door is unlocked and can be opened/closed with Shift
   let carMode = false;                            // she is currently riding in the car
-  let enterAnim = null;                           // walking into the house (null when not animating)
-  let exitAnim = null;                            // walking out of the house again
   const DOOR_X = HOUSE_X, DOOR_Z = HOUSE_Z + 1.5;      // world position of the doorway centre (front wall)
-  const INTERIOR_TARGET = new THREE.Vector3(HOUSE_X, 0, HOUSE_Z - 0.2);   // where she stands inside
-  const OUTSIDE_POS = new THREE.Vector3(HOUSE_X, 0, HOUSE_Z + 2.1);        // just outside the doorway on the path side
-
-  // ----- polyline sampler for the enter/exit walk (waypoints are world positions) -----
-  function samplePolyline(waypoints, t) {
-    const total = waypoints.length - 1;
-    let seg = Math.min(Math.floor(t * total), total - 1);
-    const localT = clamp(t * total - seg, 0, 1);
-    const a = waypoints[seg], b = waypoints[seg + 1];
-    return [lerp(a.x, b.x, localT), lerp(a.z, b.z, localT)];
-  }
-
-  function startEnterAnimation() {
-    enterAnim = { t: 0, dur: 1.6, fromX: girlPos.x, fromZ: girlPos.z };
-  }
-  function startExitAnimation() {
-    exitAnim = { t: 0, dur: 1.6 };
-  }
 
   // ----- car driving state (separate from the girl's position so she can ride inside it) -----
   const carState = { x: -1.9, z: 7.4, heading: Math.PI * 0.22, speed: 0 };   // matches the parked car
@@ -1464,10 +1463,20 @@
     showMessage('Back on foot!', 2200);
   }
 
-  // ----- house interaction: enter / exit through the open doorway -----
+  // ----- interaction logic (Shift / interact button) — works in every state -----
   function tryInteract() {
-    if (insideHouse || carMode) return;                       // handled by their own handlers below
-    // first — a nearby egg lying on the ground? pick it up and carry it to the basket
+    // first — a nearby golden key lying on the floor? grab it (needed to hop into the car)
+    if (!hasKey) {
+      const keyPos = new THREE.Vector3();
+      keyGroup.getWorldPosition(keyPos);
+      if (Math.hypot(girlPos.x - keyPos.x, girlPos.z - keyPos.z) < 1.15) {
+        hasKey = true;
+        house.remove(keyGroup);                             // the key is gone — she carries it now
+        showMessage('You found the key.', 2600);
+        return;
+      }
+    }
+    // then — a nearby egg lying on the ground? pick it up and carry it to the basket
     let bestEgg = null, bestDEgg = Infinity;
     for (const e of eggs) {
       const dE = Math.hypot(girlPos.x - e.group.position.x, girlPos.z - e.group.position.z);
@@ -1515,7 +1524,7 @@
       const idx = hintLetters.indexOf(bestLetter);
       if (idx >= 0) hintLetters.splice(idx, 1);
       world.remove(bestLetter.group);
-      showMessage(bestLetter.text, 2400);
+      showMessage(bestLetter.text, 4800);   // doubled — the clue stays on screen twice as long
       return;
     }
     // then — a nearby mailbox that has not dropped its letters yet? drop three little clue-letters nearby
@@ -1523,9 +1532,9 @@
     if (dMailbox < 1.7 && !hintLettersSpawned) { spawnHintLetters(); return; }
     const dDoor = Math.hypot(girlPos.x - DOOR_X, girlPos.z - DOOR_Z);
     const dCar = Math.hypot(girlPos.x - carState.x, girlPos.z - carState.z);
-    if (dDoor < 2.4 && dDoor <= dCar + 0.5) {                                     // near the door → go inside
+    if (dDoor < 2.4 && dDoor <= dCar + 0.5) {                                     // near the door → toggle it open/shut
       if (!houseUnlocked) { showMessage('Door is locked', 2400); return; }   // locked — tell her so
-      startEnterAnimation(); return;
+      startDoorSwing(!doorOpen); return;
     }
     if (dCar < 3.0) {                                        // near the car → hop in and ride around
       if (!hasKey) { showMessage('Find the key', 2400); return; }   // locked — point her at the house where it lies
@@ -1550,20 +1559,6 @@
   // ----- single entry point for the Shift key / interact button (works in every state) -----
   function handleInteractKey() {
     markActive();
-    if (enterAnim || exitAnim) return;                       // mid-walk to/from the house — ignore
-    if (insideHouse) {                                       // inside → grab the key first if it is still lying on the floor
-      if (!hasKey) {
-        const keyPos = new THREE.Vector3();
-        keyGroup.getWorldPosition(keyPos);
-        if (Math.hypot(girlPos.x - keyPos.x, girlPos.z - keyPos.z) < 1.15) {
-          hasKey = true;
-          house.remove(keyGroup);                             // the key is gone — she carries it now
-          showMessage('You found the key.', 2600);
-          return;
-        }
-      }
-      startExitAnimation(); return;                           // otherwise → walk back outside through the doorway
-    }
     if (carMode) { hopOutOfCar(); return; }                  // in the car → get out next to it
     tryInteract();
   }
@@ -1745,7 +1740,7 @@
     if (idx >= 0) apples.splice(idx, 1);
     world.remove(apple.group);
     queueNomBalloons();                                     // three "Nom" balloons pop up quickly
-    boostTime = Math.min(30, boostTime + 5);                   // each apple gives 5s of moving speed (capped at 30s total)
+    boostTime = Math.min(30, boostTime + 10);                  // each apple gives 10s of moving speed (capped at 30s total)
     showMessage('You eat the apple — yum!', 1800);
   }
 
@@ -1831,7 +1826,7 @@
   function resetView() {
     girlPos.set(1.2, 0, 4.6);
     camAngle = Math.PI * 0.25; camPitch = 0.36; camDist = 10.5; vy = 0; grounded = true;
-    insideHouse = false; carMode = false; driving = false; enterAnim = null; exitAnim = null;
+    doorOpen = false; carMode = false; driving = false; doorAnim = null;
     hasKey = false;                                       // the golden key is back on the floor of the house again
     if (!keyGroup.parent) house.add(keyGroup);
     // put the little red cabriolet back where it was parked by the path
@@ -1889,7 +1884,7 @@
   function update(dt, t) {
     nowSec = t;                                       // keep the activity clock fresh for event handlers
 
-    // ----- apple boost countdown — each eaten apple adds 5s of moving speed (capped at 30s total) -----
+    // ----- apple boost countdown — each eaten apple adds 10s of moving speed (capped at 30s total) -----
     if (boostTime > 0) boostTime = Math.max(0, boostTime - dt);
 
     // ----- the chicken runs from you until it has been petted three times — apple boost is needed to catch it -----
@@ -1969,34 +1964,11 @@
     carCollider.x = carState.x;
     carCollider.z = carState.z;
 
-    // ----- enter / exit walk animation (polyline sampler over waypoints) -----
-    let animating = false;
-    if (enterAnim || exitAnim) {
-      const anim = enterAnim || exitAnim;
-      anim.t += dt / anim.dur;
-      const t01 = Math.min(anim.t, 1);
-      let waypoints;
-      if (enterAnim) {
-        // from her current spot → just outside the doorway → inside the room
-        waypoints = [new THREE.Vector3(anim.fromX, 0, anim.fromZ), OUTSIDE_POS, INTERIOR_TARGET];
-      } else {
-        // from where she stands inside → just outside the doorway → a little further out on the path side
-        waypoints = [new THREE.Vector3(girlPos.x, 0, girlPos.z), OUTSIDE_POS, new THREE.Vector3(HOUSE_X, 0, HOUSE_Z + 3.2)];
-      }
-      const [wx, wz] = samplePolyline(waypoints, t01);
-      girlPos.x = wx; girlPos.z = wz;
-      animating = true;
-      if (t01 >= 1) {
-        if (enterAnim) { insideHouse = true; enterAnim = null; showMessage('You are now inside the little house!', 2600); }
-        else { insideHouse = false; exitAnim = null; showMessage('Back outside!', 2200); }
-      }
-    }
-
     // ----- movement input (relative to the camera so W always means "forward") — walking only -----
     const forward = new THREE.Vector3(-Math.sin(camAngle), 0, -Math.cos(camAngle));
     const right = new THREE.Vector3(-forward.z, 0, forward.x);
     let ix = 0, iz = 0;
-    if (!animating && !carMode) {
+    if (!carMode) {
       if (keys['KeyW'] || keys['ArrowUp']) { ix += forward.x; iz += forward.z; }
       if (keys['KeyS'] || keys['ArrowDown']) { ix -= forward.x; iz -= forward.z; }
       if (keys['KeyD'] || keys['ArrowRight']) { ix += right.x; iz += right.z; }
@@ -2019,7 +1991,7 @@
     }
 
     // ----- car driving: W/S forward & reverse, A/D (or stick left/right) to steer — she rides inside the cabriolet -----
-    if (carMode && !animating) {
+    if (carMode) {
       let drive = 0, turn = 0;
       if (keys['KeyW'] || keys['ArrowUp']) drive += 1;
       if (keys['KeyS'] || keys['ArrowDown']) drive -= 1;
@@ -2066,7 +2038,7 @@
     const prevX = girlPos.x, prevZ = girlPos.z;
     let px = girlPos.x + ix * speed * dt;
     let pz = girlPos.z + iz * speed * dt;
-    if (!carMode && !animating) {
+    if (!carMode) {
       for (const c of colliders) {
       const dx = px - c.x, dz = pz - c.z;
       const d = Math.hypot(dx, dz);
@@ -2082,14 +2054,15 @@
         pz += (iz / m) * c.r;
       }
       }
-      // house walls block her too — and the open doorway stays blocked for walking movement in every state,
-      // so you can only enter or leave via E (the walk animation walks straight through it)
+      // house walls block her too — an open door lets her walk straight through the doorway; a shut one blocks
       for (const w of houseWalls) {
         const hit = collideSegment(px, pz, w, 0.42);
         if (hit) { px = hit[0]; pz = hit[1]; }
       }
-      const hitDoor = collideSegment(px, pz, doorBarrier, 0.42);
-      if (hitDoor) { px = hitDoor[0]; pz = hitDoor[1]; }
+      if (!doorOpen) {
+        const hitDoor = collideSegment(px, pz, doorBarrier, 0.42);
+        if (hitDoor) { px = hitDoor[0]; pz = hitDoor[1]; }
+      }
       // fence segments block her too — but only while they are still standing (the car can destroy them)
       for (const s of aliveFenceSegments()) {
         const hit = collideSegment(px, pz, s, 0.42);
@@ -2100,7 +2073,7 @@
     girlPos.z = pz;
 
     // ----- accumulate walked distance and hide the help card once you have moved a little -----
-    if (len > 0 && !insideHouse && !carMode && !enterAnim && !exitAnim) {
+    if (len > 0 && !carMode) {
       const stepLen = Math.hypot(px - prevX, pz - prevZ);
       walkedDistance += stepLen;
       if (walkedDistance >= 5 && !hudHidden) hideHud();
@@ -2131,11 +2104,9 @@
     // gentle body bob while walking + a tiny lean into the direction of travel
     girl.position.set(girlPos.x, girlPos.y + Math.abs(Math.sin(walkPhase)) * 0.05 * movingAmount, girlPos.z);
     let targetYaw = girl.rotation.y;
-    if (carMode && !animating) targetYaw = carState.heading;         // she faces where the cabriolet points
+    if (carMode) targetYaw = carState.heading;         // she faces where the cabriolet points
     else if (len > 0) targetYaw = Math.atan2(ix, iz);
     girl.rotation.y = dampAngle(girl.rotation.y, targetYaw, 12, dt);
-    // ----- smooth heading for the follow camera — lags her actual facing so it trails behind her motion like a drone -----
-    smoothedHeading = dampAngle(smoothedHeading, girl.rotation.y, HEADING_LAG_LAMBDA, dt);
     headGroup.rotation.x = -Math.sin(walkPhase * 0.5) * 0.03 * movingAmount;
 
     // ----- cat tail wag + happy hop when petted + sleepy pose while resting -----
@@ -2207,11 +2178,11 @@
       const k = Math.min(1, basketAnim.t);
       const eased = k * k * (3 - 2 * k);                       // smoothstep — gentle slide down
       basketGroup.position.y = BASKET_HANG_Y + (BASKET_LOW_Y - BASKET_HANG_Y) * eased;
-      if (k >= 1) { basketAnim = null; doorAnim = { t: 0, dur: 1.6 }; }   // then the door swings open
+      if (k >= 1) { basketAnim = null; startDoorSwing(true); }   // then the door swings open
     } else if (doorAnim) {
       doorAnim.t += dt / doorAnim.dur;
       const k = Math.min(1, doorAnim.t);
-      doorGroup.rotation.y = -2.05 * easeOutCubic(k);           // swings open toward the path side
+      doorGroup.rotation.y = lerp(doorAnim.from, doorAnim.to, easeOutCubic(k));   // swings toward the target state
       if (k >= 1) doorAnim = null;
     }
     updateRopes();                       // keep the ropes glued to the pole and the rim every frame
@@ -2235,11 +2206,32 @@
     car.position.set(carState.x, 0, carState.z);
     car.rotation.y = carState.heading;
 
-    // ----- third-person camera follows her motion like a drone — swings around behind her direction of travel with lag, but never rigidly locked behind her -----
+    // ----- third-person camera follows her motion like a drone — swings around behind her direction of travel only after she's been moving steadily for a beat (delayed reaction to turns) -----
     const moving = len > 0 || (carMode && Math.abs(carState.speed) > 0.4);   // walking input or the car rolling along
-    if (moving && !dragging && t - lastDragEndTime > 1.0) {                  // manual orbit wins during drag + a short grace window after release
-      const desiredCam = smoothedHeading + Math.PI;                       // camera sits behind her motion direction (OFFSET=0 — stable with camera-relative input)
-      camAngle = dampAngle(camAngle, desiredCam, CAM_FOLLOW_LAMBDA, dt);
+    // The camera must never fight her movement: while she walks sideways/diagonally, or toward the camera, it stays put — only a straight-ahead walk (or driving) may swing it around behind her facing direction.
+    let skipFollow = false;
+    if (!carMode && len > 0) {
+      const lat = Math.abs(ix * right.x + iz * right.z);                       // fraction of the input that's lateral — sideways/diagonal walking must not swing the camera
+      const toward = ix * Math.sin(camAngle) + iz * Math.cos(camAngle);       // dot with direction girl->camera (positive = walking toward the camera)
+      if (lat > 0.1 || toward > 0.3) skipFollow = true;
+    }
+    if (moving && !dragging && t - lastDragEndTime > 1.0 && !skipFollow) {   // manual orbit wins during drag + a short grace window after release
+      const dYaw = Math.abs(((girl.rotation.y - prevGirlYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);   // how much her facing changed this frame — turns reset the stability timer
+      if (dYaw < 0.02) {                                                        // she's walking straight — keep the stable timer running
+        if (stableSince < 0) stableSince = t;
+      } else {
+        stableSince = -1;                                                       // she's turning — reset so the camera reacts only after she settles into a new direction
+      }
+    } else {
+      stableSince = -1;                                                         // not moving / manual orbit / sideways or toward-camera walking — no follow at all
+    }
+    prevGirlYaw = girl.rotation.y;
+    if (stableSince >= 0 && t - stableSince > MOVING_DELAY) {                   // wait a beat before swinging around her — no instant reaction to every step
+      const desiredCam = girl.rotation.y + Math.PI;                       // camera sits behind her facing direction (OFFSET=0 — stable with camera-relative input)
+      let diff = ((desiredCam - camAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;   // shortest signed angular difference
+      if (Math.abs(diff) > FOLLOW_DEADZONE) {                                // dead-zone — ignore tiny differences so the camera doesn't micro-jitter while she walks straight
+        camAngle = dampAngle(camAngle, desiredCam, CAM_FOLLOW_LAMBDA, dt);
+      }
     }
 
     const orbitTarget = new THREE.Vector3(girlPos.x, TARGET_HEIGHT + girlPos.y * 0.4, girlPos.z);   // camera orbits around her exactly
@@ -2258,8 +2250,14 @@
     camera.position.z = damp(camera.position.z, desired.z, 7, dt);
     camera.lookAt(target);
 
-    // ----- gentle attract-mode drift after 15s of no input (nice for touch devices) -----
-    if (t - lastInputTime > 15 && !dragging) camAngle += dt * 0.045;
+    // ----- gentle attract-mode rotation after a few seconds of no input — slowly swings the camera around to sit behind her facing direction, along whichever way is shorter (nice for touch devices) -----
+    if (t - lastInputTime > ATTRACT_DELAY && !dragging) {
+      const desiredCam = girl.rotation.y + Math.PI;                       // camera sits behind her facing direction
+      let diff = ((desiredCam - camAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;   // shortest signed angular difference
+      if (Math.abs(diff) > 0.02) {                                        // stop once it's settled behind her — no endless drifting
+        camAngle += clamp(diff, -dt * ATTRACT_SPEED, dt * ATTRACT_SPEED);   // constant slow speed along the shortest path
+      }
+    }
   }
 
   function loop() {
