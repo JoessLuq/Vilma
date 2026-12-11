@@ -1388,6 +1388,13 @@
   const TARGET_HEIGHT = 1.35;         // look at a point above the girl's feet
   const girlPos = new THREE.Vector3(1.2, 0, 4.6);   // declared early so URL parameters can override it
 
+  // ----- follow camera state — trails behind her motion like a drone (lagged heading + manual-override grace window) -----
+  let smoothedHeading = Math.PI;        // lagged copy of her facing — the camera swings around this, not the raw input direction
+  let lastDragEndTime = -10;            // game time of the last orbit drag release (manual-override grace window)
+  const CAM_FOLLOW_LAMBDA = 2.6;        // how fast the camera swings around behind her direction of travel
+  const HEADING_LAG_LAMBDA = 3.5;       // lag between her facing and the smoothed heading used for follow
+  const LATERAL_OFFSET = 1.4;           // slight sideways shift of the look-at point — she is never dead-centre from directly behind
+
   // ----- activity tracking for the attract-mode auto-rotation (starts after 15s of no input) -----
   let lastInputTime = 0;               // seconds since world start — updated on any interaction
   let nowSec = 0;                      // current clock time, refreshed every frame
@@ -1608,7 +1615,7 @@
   });
   function endPointer(e) {
     activePointers.delete(e.pointerId);
-    if (e.pointerId === dragOwner) { dragging = false; dragOwner = null; }
+    if (e.pointerId === dragOwner) { dragging = false; dragOwner = null; lastDragEndTime = nowSec; }   // manual orbit wins for a short grace window after release
   }
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
@@ -2127,6 +2134,8 @@
     if (carMode && !animating) targetYaw = carState.heading;         // she faces where the cabriolet points
     else if (len > 0) targetYaw = Math.atan2(ix, iz);
     girl.rotation.y = dampAngle(girl.rotation.y, targetYaw, 12, dt);
+    // ----- smooth heading for the follow camera — lags her actual facing so it trails behind her motion like a drone -----
+    smoothedHeading = dampAngle(smoothedHeading, girl.rotation.y, HEADING_LAG_LAMBDA, dt);
     headGroup.rotation.x = -Math.sin(walkPhase * 0.5) * 0.03 * movingAmount;
 
     // ----- cat tail wag + happy hop when petted + sleepy pose while resting -----
@@ -2226,12 +2235,23 @@
     car.position.set(carState.x, 0, carState.z);
     car.rotation.y = carState.heading;
 
-    // ----- third-person camera follows with damping -----
-    const target = new THREE.Vector3(girlPos.x, TARGET_HEIGHT + girlPos.y * 0.4, girlPos.z);
+    // ----- third-person camera follows her motion like a drone — swings around behind her direction of travel with lag, but never rigidly locked behind her -----
+    const moving = len > 0 || (carMode && Math.abs(carState.speed) > 0.4);   // walking input or the car rolling along
+    if (moving && !dragging && t - lastDragEndTime > 1.0) {                  // manual orbit wins during drag + a short grace window after release
+      const desiredCam = smoothedHeading + Math.PI;                       // camera sits behind her motion direction (OFFSET=0 — stable with camera-relative input)
+      camAngle = dampAngle(camAngle, desiredCam, CAM_FOLLOW_LAMBDA, dt);
+    }
+
+    const orbitTarget = new THREE.Vector3(girlPos.x, TARGET_HEIGHT + girlPos.y * 0.4, girlPos.z);   // camera orbits around her exactly
+    // slight sideways shift of the look-at point — she sits a little off-centre instead of dead-centre from directly behind
+    const viewDx = girlPos.x - camera.position.x, viewDz = girlPos.z - camera.position.z;
+    const viewLen = Math.hypot(viewDx, viewDz) || 1;
+    const target = new THREE.Vector3(orbitTarget.x + (-viewDz / viewLen) * LATERAL_OFFSET, orbitTarget.y, orbitTarget.z + (viewDx / viewLen) * LATERAL_OFFSET);   // screen-right in world space (horizontal)
+
     const desired = new THREE.Vector3(
-      target.x + Math.sin(camAngle) * camDist * Math.cos(camPitch),
-      target.y + Math.sin(camPitch) * camDist,
-      target.z + Math.cos(camAngle) * camDist * Math.cos(camPitch)
+      orbitTarget.x + Math.sin(camAngle) * camDist * Math.cos(camPitch),
+      orbitTarget.y + Math.sin(camPitch) * camDist,
+      orbitTarget.z + Math.cos(camAngle) * camDist * Math.cos(camPitch)
     );
     camera.position.x = damp(camera.position.x, desired.x, 7, dt);
     camera.position.y = damp(camera.position.y, desired.y, 7, dt);
