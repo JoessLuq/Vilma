@@ -68,6 +68,10 @@
     .touch-buttons { position: fixed; right: 16px; bottom: 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; z-index: 15; pointer-events: auto; }
     .touch-btn { width: 60px; height: 60px; border-radius: 50%; border: none; background: rgba(255,255,255,0.88); color: #2c3a4d; font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: .3px; box-shadow: 0 6px 16px rgba(30,42,60,.35); touch-action: manipulation; -webkit-tap-highlight-color: transparent; cursor: pointer; }
     .touch-btn--primary { background: #e23b57; color: #fff; }
+    /* pencil-drawn hand pictogram — white in the interact button (on red), dark on the light help card */
+    .handIcon { width: 30px; height: 30px; display: block; margin: auto; }
+    #btnInteract { display: flex; align-items: center; justify-content: center; padding: 0; }
+    .hintHand { width: 15px; height: 15px; vertical-align: -2px; display: inline-block; }
     .touch-btn--small { width: 46px; height: 46px; font-size: 18px; opacity: .92; }
     @media (max-width: 480px) { .touch-btn { width: 54px; height: 54px; font-size: 12px; } #joyBase { left: 14px; bottom: 18px; width: 112px; height: 112px; } }
     /* on touchscreens the message pill sits above the joystick / buttons instead of at the very bottom */
@@ -92,21 +96,21 @@
       <kbd>Space</kbd><span>jump</span>
       <kbd>Mouse</kbd><span>orbit camera</span>
     </div>
-    <p class="hint-touch">Use the joystick to move, tap ✋ to interact.</p>
+    <p class="hint-touch">Use the joystick to move, tap <svg class="hintHand" viewBox="0 0 24 24" fill="none" stroke="#33415a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 12.4V5.9"/><path d="M11.7 12.4V4.3"/><path d="M14.8 12.4V5.6"/><path d="M17.9 12.6V7.6"/><path d="M7.2 10.5v6.1q0 3.2 3.2 3.2h6.2q3.2 0 3.2-3.2v-6.1"/><path d="M7.4 12.9c-1.6.3-2.8 1.8-3.1 3.5-.2 1 .8 1.9 1.7l2.1-.5"/></svg> to interact.</p>
     <p class="hint">Find a way to free the Ozzy.</p>
-    <p class="version">v0.15</p>
+    <p class="version">v0.18</p>
   </div>
 
   <div id="boostBar" aria-hidden="true"><div id="boostFill"></div></div>
 
   <div id="message"></div>
-  <div id="badge">Press H for help · v0.15</div>
+  <div id="badge">Press H for help · v0.18</div>
 
   <!-- touch controls — only visible on touchscreens (body.touch) -->
   <div id="touchUI">
     <div id="joyBase" role="application" aria-label="Movement joystick"><div id="joyKnob"></div></div>
     <div class="touch-buttons">
-      <button id="btnInteract" class="touch-btn touch-btn--primary" type="button" aria-label="Interact">✋</button>
+      <button id="btnInteract" class="touch-btn touch-btn--primary" type="button" aria-label="Interact"><svg class="handIcon" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 12.4V5.9"/><path d="M11.7 12.4V4.3"/><path d="M14.8 12.4V5.6"/><path d="M17.9 12.6V7.6"/><path d="M7.2 10.5v6.1q0 3.2 3.2 3.2h6.2q3.2 0 3.2-3.2v-6.1"/><path d="M7.4 12.9c-1.6.3-2.8 1.8-3.1 3.5-.2 1 .8 1.9 1.7l2.1-.5"/></svg></button>
       <button id="btnJump" class="touch-btn" type="button" aria-label="Jump">Jump</button>
       <button id="btnHelp" class="touch-btn touch-btn--small" type="button" aria-label="Show help card">?</button>
     </div>

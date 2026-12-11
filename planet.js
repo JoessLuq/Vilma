@@ -1404,16 +1404,19 @@
   const TARGET_HEIGHT = 1.35;         // look at a point above the girl's feet
   const girlPos = new THREE.Vector3(1.2, 0, 4.6);   // declared early so URL parameters can override it
 
+  // ----- touch detection (pure expression — safe to evaluate here and reuse everywhere below) -----
+  const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
   // ----- follow camera state — trails behind her motion like a drone (stability delay + manual-override grace window) -----
   let lastDragEndTime = -10;            // game time of the last orbit drag release (manual-override grace window)
-  const CAM_FOLLOW_LAMBDA = 2.7;        // how fast the camera swings around behind her direction of travel — exponential approach stays smooth while rotating ~3x faster
-  const LATERAL_OFFSET = 1.4;           // slight sideways shift of the look-at point — she is never dead-centre from directly behind
+  const FOLLOW_SPEED = 0.8;             // radians per second — constant slow speed along the shortest path toward behind her facing direction, so it rotates continuously while she walks sideways/diagonally (exponential approach would spin wildly at ~4 rad/s)
+  const LATERAL_OFFSET = 0;            // no sideways shift — she sits dead-centre in frame on every device
   let stableSince = -1;                 // game time when continuous steady (non-turning) movement began — used to delay the camera's reaction
   const MOVING_DELAY = 0.6;             // seconds of steady movement before the camera starts swinging around her
   const FOLLOW_DEADZONE = 0.15;         // radians — ignore tiny heading differences so the camera doesn't micro-jitter while she walks straight
-  let prevGirlYaw = girl.rotation.y;    // previous frame's facing, used to detect turns (resets the stability timer)
-  const ATTRACT_SPEED = 0.1;           // radians per second — how fast the attract-mode camera swings around behind her
-  const ATTRACT_DELAY = 3;             // seconds of no input before the attract-mode auto-rotation starts
+  let stableInputAngle = null;           // screen-space direction of travel when steady movement began — used to detect turns robustly (camera rotation must not reset it)
+  const ATTRACT_SPEED = 0.11;          // radians per second — how fast the attract-mode camera swings around behind her (10% quicker)
+  const ATTRACT_DELAY = 1;             // seconds of no input before the attract-mode auto-rotation starts
 
   // ----- activity tracking for the attract-mode auto-rotation (starts after a few seconds of no input) -----
   let lastInputTime = 0;               // seconds since world start — updated on any interaction
@@ -1633,7 +1636,6 @@
   });
 
   // ----- touch controls: virtual joystick + buttons — only shown on touchscreens -----
-  const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   if (isTouchDevice) document.body.classList.add('touch');
 
   const joyVec = { x: 0, y: 0 };               // normalized stick deflection in [-1, 1] (y positive down, screen coords)
@@ -1899,7 +1901,10 @@
       cat.position.y = Math.sin(k * Math.PI) * 1.6;                       // little arc over the grass
       const dxh = catHop.toX - catHop.fromX, dzh = catHop.toZ - catHop.fromZ;
       if (Math.hypot(dxh, dzh) > 0.01) cat.rotation.y = damp(cat.rotation.y, Math.atan2(dxh, dzh), 10, dt);
-      if (k >= 1) { catHop = null; cat.position.y = 0; }
+      if (k >= 1) {                               // hop complete — while in apple boost the chicken drops an egg too (same auto-drop as catching)
+        catHop = null; cat.position.y = 0;
+        if (boostTime > 0 && !basketFull) spawnEggNearChicken();
+      }
     } else if (petCount < 3) {
       const fdx = cat.position.x - girlPos.x, fdz = cat.position.z - girlPos.z;
       const fd = Math.hypot(fdx, fdz);
@@ -2207,30 +2212,36 @@
     car.rotation.y = carState.heading;
 
     // ----- third-person camera follows her motion like a drone — swings around behind her direction of travel only after she's been moving steadily for a beat (delayed reaction to turns) -----
-    const moving = len > 0 || (carMode && Math.abs(carState.speed) > 0.4);   // walking input or the car rolling along
-    // The camera must never fight her movement: while she walks sideways/diagonally, or toward the camera, it stays put — only a straight-ahead walk (or driving) may swing it around behind her facing direction.
+    const moved = !carMode && len > 0 ? Math.hypot(girlPos.x - prevX, girlPos.z - prevZ) > 0.001 : false;   // did she actually move this frame — holding the key at a wall/rim must not count as moving
+    const moving = (!carMode && len > 0 && moved) || (carMode && Math.abs(carState.speed) > 0.4);   // walking input that actually displaced her, or the car rolling along
+    // The camera must never fight her movement: while she walks toward the camera it stays put — only straight/diagonal/sideways walking (or driving) may swing it around behind her facing direction.
     let skipFollow = false;
     if (!carMode && len > 0) {
-      const lat = Math.abs(ix * right.x + iz * right.z);                       // fraction of the input that's lateral — sideways/diagonal walking must not swing the camera
       const toward = ix * Math.sin(camAngle) + iz * Math.cos(camAngle);       // dot with direction girl->camera (positive = walking toward the camera)
-      if (lat > 0.1 || toward > 0.3) skipFollow = true;
+      if (toward > 0.3) skipFollow = true;                                       // walking straight at the camera — no follow, it would spin wildly
     }
-    if (moving && !dragging && t - lastDragEndTime > 1.0 && !skipFollow) {   // manual orbit wins during drag + a short grace window after release
-      const dYaw = Math.abs(((girl.rotation.y - prevGirlYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);   // how much her facing changed this frame — turns reset the stability timer
-      if (dYaw < 0.02) {                                                        // she's walking straight — keep the stable timer running
-        if (stableSince < 0) stableSince = t;
+    if (moving && !dragging && t - lastDragEndTime > 1.0 && !skipFollow) {     // manual orbit wins during drag + a short grace window after release
+      let inputAngle;                                                       // screen-space direction of travel — robust to camera rotation, so a legitimate swing never resets the timer mid-swing
+      if (carMode) {
+        inputAngle = carState.heading;                                       // driving: heading is the only "direction" we have — steering past ~20° counts as a turn
       } else {
-        stableSince = -1;                                                       // she's turning — reset so the camera reacts only after she settles into a new direction
+        const inScreenX = ix * right.x + iz * right.z;                       // fraction along screen-right
+        const inScreenZ = ix * forward.x + iz * forward.z;                   // fraction along screen-forward (positive = walking away)
+        inputAngle = Math.atan2(inScreenX, inScreenZ);                       // 0 = straight ahead, ±π/2 = sideways, ±π = toward camera
+      }
+      if (stableInputAngle === null || Math.abs(((inputAngle - stableInputAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI) > 0.35) {   // she changed direction — reset so the camera reacts only after she settles into a new direction
+        stableSince = -1; stableInputAngle = inputAngle;
+      } else if (stableSince < 0) {                                          // steady movement began — start the delay timer
+        stableSince = t;
       }
     } else {
-      stableSince = -1;                                                         // not moving / manual orbit / sideways or toward-camera walking — no follow at all
+      stableSince = -1; stableInputAngle = null;                             // not moving / manual orbit / toward-camera walking — no follow at all
     }
-    prevGirlYaw = girl.rotation.y;
-    if (stableSince >= 0 && t - stableSince > MOVING_DELAY) {                   // wait a beat before swinging around her — no instant reaction to every step
-      const desiredCam = girl.rotation.y + Math.PI;                       // camera sits behind her facing direction (OFFSET=0 — stable with camera-relative input)
+    if (stableSince >= 0 && t - stableSince > MOVING_DELAY) {                 // wait a beat before swinging around her — no instant reaction to every step
+      const desiredCam = girl.rotation.y + Math.PI;                           // camera sits behind her facing direction (live target, not fixed)
       let diff = ((desiredCam - camAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;   // shortest signed angular difference
       if (Math.abs(diff) > FOLLOW_DEADZONE) {                                // dead-zone — ignore tiny differences so the camera doesn't micro-jitter while she walks straight
-        camAngle = dampAngle(camAngle, desiredCam, CAM_FOLLOW_LAMBDA, dt);
+        camAngle += clamp(diff, -dt * FOLLOW_SPEED, dt * FOLLOW_SPEED);       // constant slow speed along the shortest path — keeps rotating continuously while she walks sideways/diagonally
       }
     }
 
