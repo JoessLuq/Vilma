@@ -7,7 +7,6 @@
      Shift .................. interact: catch the chicken, collect eggs, fill the basket, enter the house, pick up the key, hop in the car
      Space .................. jump
      Mouse drag ......... look around (third-person camera)
-     Wheel .............. zoom in / out
      R .................. reset position & camera angle
    ============================================================ */
 (function () {
@@ -207,40 +206,40 @@
   const DOOR_W = 1.15, DOOR_H = 2.05;                 // front doorway size
 
   // FRONT wall (z = +1.5): just a centered door opening — no windows here
-  box(1.225, WALL_H, T, wallMat, house, -1.1875, WALL_H / 2, 1.5);   // left of the doorway
-  box(1.225, WALL_H, T, wallMat, house, 1.1875, WALL_H / 2, 1.5);    // right of the doorway
-  box(DOOR_W, WALL_H - DOOR_H, T, wallMat, house, 0, (DOOR_H + WALL_H) / 2, 1.5);   // header above the door
+  box(1.245, WALL_H, T, wallMat, house, -1.1775, WALL_H / 2, 1.5);   // left of the doorway (hole slightly smaller than the frame so it sits proud of the wall)
+  box(1.245, WALL_H, T, wallMat, house, 1.1775, WALL_H / 2, 1.5);    // right of the doorway
+  box(DOOR_W, 0.67, T, wallMat, house, 0, (2.03 + WALL_H) / 2, 1.5);   // header above the door
 
   // BACK wall (z = -1.5): one big window opening spanning most of its width
-  box(0.50, WALL_H, T, wallMat, house, -1.55, WALL_H / 2, -1.5);     // left strip beside the window
-  box(0.50, WALL_H, T, wallMat, house, 1.55, WALL_H / 2, -1.5);      // right strip beside the window
-  box(2.60, WIN_BOTTOM, T, wallMat, house, 0, WIN_BOTTOM / 2, -1.5);   // sill below the window
-  box(2.60, WALL_H - WIN_TOP, T, wallMat, house, 0, (WIN_TOP + WALL_H) / 2, -1.5);   // header above it
+  box(0.54, WALL_H, T, wallMat, house, -1.53, WALL_H / 2, -1.5);     // left strip beside the window (hole slightly smaller than the frame so it sits proud of the wall)
+  box(0.54, WALL_H, T, wallMat, house, 1.53, WALL_H / 2, -1.5);      // right strip beside the window
+  box(2.60, 0.57, T, wallMat, house, 0, 0.285, -1.5);   // sill below the window (hole slightly smaller than the frame so it sits proud of the wall)
+  box(2.60, 0.57, T, wallMat, house, 0, (2.13 + WALL_H) / 2, -1.5);   // header above it
 
   // LEFT & RIGHT walls (x = ±1.8): each with a big window opening in the middle of its length
   for (const side of [-1, 1]) {
     const x = side * 1.8;
-    box(T, WALL_H, 0.45, wallMat, house, x, WALL_H / 2, 1.275);     // front strip beside the window
-    box(T, WALL_H, 0.45, wallMat, house, x, WALL_H / 2, -1.275);    // back strip beside the window
-    box(T, WIN_BOTTOM, 2.10, wallMat, house, x, WIN_BOTTOM / 2, 0);   // sill below the window
-    box(T, WALL_H - WIN_TOP, 2.10, wallMat, house, x, (WIN_TOP + WALL_H) / 2, 0);   // header above it
+    box(T, WALL_H, 0.47, wallMat, house, x, WALL_H / 2, 1.265);     // front strip beside the window (hole slightly smaller than the frame so it sits proud of the wall)
+    box(T, WALL_H, 0.47, wallMat, house, x, WALL_H / 2, -1.265);    // back strip beside the window
+    box(T, 0.57, 2.10, wallMat, house, x, 0.285, 0);   // sill below the window (hole slightly smaller than the frame so it sits proud of the wall)
+    box(T, 0.57, 2.10, wallMat, house, x, (2.13 + WALL_H) / 2, 0);   // header above it
   }
 
   // ---- white frames around each opening + a transparent pane so the interior is visible ----
-  function frameAround(cx, cy, cz, w, h, axis) {
+  function frameAround(cx, cy, cz, w, h, axis, withMullion = true) {
     const t = 0.10;                                       // bar thickness
     if (axis === 'z') {                                   // opening in a wall facing +/- z
       box(w + 2 * t, t, T + 0.06, frameMat, house, cx, cy - h / 2 - t / 2, cz);   // bottom bar
       box(w + 2 * t, t, T + 0.06, frameMat, house, cx, cy + h / 2 + t / 2, cz);   // top bar
       box(t, h, T + 0.06, frameMat, house, cx - w / 2 - t / 2, cy, cz);            // left bar
       box(t, h, T + 0.06, frameMat, house, cx + w / 2 + t / 2, cy, cz);            // right bar
-      box(w * 0.05, h, T + 0.08, frameMat, house, cx, cy, cz);                       // center mullion
+      if (withMullion) box(w * 0.05, h, T + 0.08, frameMat, house, cx, cy, cz);   // center mullion
     } else {                                              // opening in a wall facing +/- x
       box(T + 0.06, t, w + 2 * t, frameMat, house, cx, cy - h / 2 - t / 2, cz);   // bottom bar (thick enough to match the vertical bars and the wall)
       box(T + 0.06, t, w + 2 * t, frameMat, house, cx, cy + h / 2 + t / 2, cz);   // top bar
       box(T + 0.06, h, t, frameMat, house, cx, cy, cz - w / 2 - t / 2);            // left bar
       box(T + 0.06, h, t, frameMat, house, cx, cy, cz + w / 2 + t / 2);            // right bar
-      box(T + 0.08, h, w * 0.05, frameMat, house, cx, cy, cz);                       // center mullion
+      if (withMullion) box(T + 0.08, h, w * 0.05, frameMat, house, cx, cy, cz);   // center mullion
     }
   }
   function glassPane(cx, cy, cz, w, h, axis) {
@@ -249,12 +248,12 @@
   }
 
   // front doorway frame + a wooden door panel that swings open once the basket is full
-  frameAround(0, DOOR_H / 2, 1.5, DOOR_W, DOOR_H, 'z');
+  frameAround(0, DOOR_H / 2, 1.5, DOOR_W, DOOR_H, 'z', false);   // no center pole in the door
   const woodDoorMat = M(0x7d5a3c, { roughness: .9 });            // warm brown — matches the frames and fence
   const doorGroup = new THREE.Group();
   doorGroup.position.set(-DOOR_W / 2, 0, 1.5);                       // pivot at the left edge of the opening (local house coords)
   house.add(doorGroup);
-  const doorPanel = box(DOOR_W - 0.04, DOOR_H - 0.06, 0.09, woodDoorMat, doorGroup, DOOR_W / 2, (DOOR_H - 0.06) / 2 + 0.03, 0);
+  const doorPanel = box(DOOR_W - 0.10, DOOR_H - 0.06, 0.09, woodDoorMat, doorGroup, DOOR_W / 2, (DOOR_H - 0.06) / 2 + 0.03, 0);
   // little wooden handle knob on the right edge of the panel
   sphere(0.055, 10, 8, M(0xffd23f, { roughness: .35, metalness: .65 }), doorGroup, DOOR_W - 0.16, 1.02, 0.07);
 
@@ -332,25 +331,28 @@
   world.add(basketGroup);
   basketGroup.userData.label = 'A little wooden basket';
 
-  // ropes — thin boxes from the pole underside down to the rim (updated every frame so they follow the basket)
+  // ropes — two thin boxes from the pole underside down to the rim edges (updated every frame so they follow the basket)
   const ropeMat = M(0x5a3d2b, { roughness: .95 });
   const ropes = [];
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * TAU + Math.PI / 6;
-    const r = mesh(new THREE.BoxGeometry(0.035, 1, 0.035), ropeMat, world, BASKET_X + Math.cos(a) * 0.38, 2.4, BASKET_Z + Math.sin(a) * 0.38);
-    r.userData.angle = a;
+  for (let i = 0; i < 2; i++) {
+    const side = i === 0 ? -1 : 1;                       // front / back rim edge in the z direction
+    const r = mesh(new THREE.BoxGeometry(0.035, 1, 0.035), ropeMat, world, BASKET_X, 2.4, BASKET_Z + side * 0.42);
+    r.userData.side = side;
     ropes.push(r);
   }
 
-  // keep the three ropes glued to the pole underside and the basket rim as it lowers (called every frame)
+  // keep the two ropes glued to the pole underside and the basket rim as it lowers (called every frame)
   function updateRopes() {
     const topY = 2.86;                       // underside of the pole (pole center y=2.92, height 0.12)
     for (const r of ropes) {
-      const a = r.userData.angle;
-      const bottomY = basketGroup.position.y + 0.16;   // rim point on the basket
-      const len = Math.max(0.05, topY - bottomY);
+      const side = r.userData.side;
+      const bottomX = BASKET_X, bottomY = basketGroup.position.y + 0.16, bottomZ = BASKET_Z + side * 0.42;   // rim point on the basket
+      const topX = BASKET_X, topZ = BASKET_Z + side * 0.30;                                                // underside of the pole
+      const dir = new THREE.Vector3(topX - bottomX, topY - bottomY, topZ - bottomZ);
+      const len = Math.max(0.05, dir.length());
       r.scale.y = len;
-      r.position.set(BASKET_X + Math.cos(a) * 0.38, (topY + bottomY) / 2, BASKET_Z + Math.sin(a) * 0.38);
+      r.position.set((bottomX + topX) / 2, (topY + bottomY) / 2, (bottomZ + topZ) / 2);
+      r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
     }
   }
   updateRopes();                       // start with the basket at its resting height
@@ -365,14 +367,14 @@
   const basketEggs = [];
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * TAU + 0.4;
-    const e = sphere(0.085, 10, 8, M(0xfdf6e3, { roughness: .55 }), basketGroup, Math.cos(a) * 0.20, 0.06, Math.sin(a) * 0.20);
+    const e = sphere(0.17, 10, 8, M(0xfdf6e3, { roughness: .55 }), basketGroup, Math.cos(a) * 0.24, 0.10, Math.sin(a) * 0.24);
     e.scale.set(1, 1.35, 1);
     e.visible = false;
     basketEggs.push(e);
   }
 
   // ---------------- mailbox closer to the house than before — interacting with it drops three hint letters nearby ----------------
-  const MAILBOX_X = -2.2, MAILBOX_Z = -1.1;                       // halfway closer to the house (-4.8,-3.6) than its old spot (0.4,1.4)
+  const MAILBOX_X = -2.29, MAILBOX_Z = -1.22;                     // one meter from the house footprint corner along its current direction
   const mailbox = new THREE.Group();
   mailbox.position.set(MAILBOX_X, 0, MAILBOX_Z);
   world.add(mailbox);
@@ -1073,8 +1075,8 @@
 
   function makeEggMesh() {
     const g = new THREE.Group();
-    // little white oval — reads as an egg from above
-    const e = sphere(0.085, 10, 8, M(0xfdf6e3, { roughness: .55 }), g, 0, 0.11, 0);
+    // little white oval — reads as an egg from above (double size so it is easier to spot)
+    const e = sphere(0.17, 10, 8, M(0xfdf6e3, { roughness: .55 }), g, 0, 0.22, 0);
     e.scale.set(1, 1.35, 1);
     shadowed(g);
     return g;
@@ -1093,7 +1095,7 @@
 
   // ----- hint letters: interacting with the mailbox drops three little letters nearby — each one is a tiny clue -----
   const HINT_LETTER_TEXTS = ['We need five eggs', 'Ripe apples are on the tree', 'Jump!'];
-  const hintLetters = [];                 // { group } — the letter lying on the ground, or null once picked up
+  const hintLetters = [];                 // { group, text } — the letter lying on the ground, or null once picked up
   let hintLettersSpawned = false;         // true once the mailbox has dropped its three letters (only one set at a time)
 
   function makeHintLetterMesh(text) {
@@ -1148,27 +1150,38 @@
         const a = rand() * TAU, dist = 1.2 + rand() * 1.2;   // land 1.2–2.4 m from the mailbox in a random direction
         let lx = MAILBOX_X + Math.cos(a) * dist, lz = MAILBOX_Z + Math.sin(a) * dist;
         const rr = Math.hypot(lx, lz); if (rr > 14.2) { const s = 14.2 / rr; lx *= s; lz *= s; }   // keep the landing spot on the island
+        // keep the letters on the lawn — never inside the house footprint (with a little margin)
+        if (Math.abs(lx - HOUSE_X) < 2.15 && Math.abs(lz - HOUSE_Z) < 1.85) continue;
         if (spots.some(p => Math.hypot(lx - p[0], lz - p[1]) < 1.5)) continue;   // keep the three letters well apart
         placed = [lx, lz];
       }
-      if (!placed) {                          // fallback — drop it right next to the mailbox anyway
-        const a = rand() * TAU;
-        let lx = MAILBOX_X + Math.cos(a) * 1.2, lz = MAILBOX_Z + Math.sin(a) * 1.2;
-        const rr = Math.hypot(lx, lz); if (rr > 14.2) { const s = 14.2 / rr; lx *= s; lz *= s; }
-        placed = [lx, lz];
+      if (!placed) {                          // fallback — drop it right next to the mailbox anyway, but still off the house
+        for (let attempt = 0; attempt < 12 && !placed; attempt++) {
+          const a = rand() * TAU;
+          let lx = MAILBOX_X + Math.cos(a) * 1.2, lz = MAILBOX_Z + Math.sin(a) * 1.2;
+          const rr = Math.hypot(lx, lz); if (rr > 14.2) { const s = 14.2 / rr; lx *= s; lz *= s; }
+          if (Math.abs(lx - HOUSE_X) < 2.15 && Math.abs(lz - HOUSE_Z) < 1.85) continue;   // never inside the house footprint
+          placed = [lx, lz];
+        }
+        if (!placed) {                        // last resort — drop it right next to the mailbox anyway
+          const a = rand() * TAU;
+          let lx = MAILBOX_X + Math.cos(a) * 1.2, lz = MAILBOX_Z + Math.sin(a) * 1.2;
+          const rr = Math.hypot(lx, lz); if (rr > 14.2) { const s = 14.2 / rr; lx *= s; lz *= s; }
+          placed = [lx, lz];
+        }
       }
       spots.push(placed);
       const g = makeHintLetterMesh(HINT_LETTER_TEXTS[i]);
       g.position.set(placed[0], 0.12, placed[1]);
       world.add(g);
-      hintLetters.push({ group: g });
+      hintLetters.push({ group: g, text: HINT_LETTER_TEXTS[i] });
     }
   }
 
   // ----- apple boost: each eaten apple gives +5s of moving speed (capped at 30s total) — a thin bar on top shows the remaining time -----
   let boostTime = 0;                       // seconds of boost left (max 30)
 
-  // ----- fenced area on the east side of the island — locks a second grey and white cat (Ozzy); destroying every segment with the car frees him -----
+  // ----- fenced area on the east side of the island — locks a second grey and white cat (Ozzy); destroying any segment with the car frees him -----
   const FENCE_MIN_X = 4.6, FENCE_MAX_X = 9.4, FENCE_MIN_Z = -3.2, FENCE_MAX_Z = 1.6;   // east side of the island — away from the house and tree
 
   function makeFenceSegment(ax, az, bx, bz) {
@@ -1361,7 +1374,7 @@
     if (!seg.alive) return;
     seg.alive = false;
     seg.group.visible = false;                       // the segment is gone — no more collision, no more mesh
-    if (fenceSegments.every(s => !s.alive) && !ozzyFreed) {
+    if (!ozzyFreed) {                       // one destroyed segment frees him — he wanders freely now
       ozzyFreed = true;
       showMessage('Ozzy is free now!', 3600, true);   // double size + a few flashes so it really stands out
     }
@@ -1485,13 +1498,26 @@
       }
       return;
     }
+    // then — a nearby letter lying on the ground? pick it up and read its clue as a hint
+    let bestLetter = null, bestDLetter = Infinity;
+    for (const l of hintLetters) {
+      const dL = Math.hypot(girlPos.x - l.group.position.x, girlPos.z - l.group.position.z);
+      if (dL < 1.5 && dL < bestDLetter) { bestLetter = l; bestDLetter = dL; }
+    }
+    if (bestLetter) {
+      const idx = hintLetters.indexOf(bestLetter);
+      if (idx >= 0) hintLetters.splice(idx, 1);
+      world.remove(bestLetter.group);
+      showMessage(bestLetter.text, 2400);
+      return;
+    }
     // then — a nearby mailbox that has not dropped its letters yet? drop three little clue-letters nearby
     const dMailbox = Math.hypot(girlPos.x - MAILBOX_X, girlPos.z - MAILBOX_Z);
     if (dMailbox < 1.7 && !hintLettersSpawned) { spawnHintLetters(); return; }
     const dDoor = Math.hypot(girlPos.x - DOOR_X, girlPos.z - DOOR_Z);
     const dCar = Math.hypot(girlPos.x - carState.x, girlPos.z - carState.z);
     if (dDoor < 2.4 && dDoor <= dCar + 0.5) {                                     // near the door → go inside
-      if (!houseUnlocked) return;                           // locked — no hint shown, just nothing happens
+      if (!houseUnlocked) { showMessage('Door is locked', 2400); return; }   // locked — tell her so
       startEnterAnimation(); return;
     }
     if (dCar < 3.0) {                                        // near the car → hop in and ride around
@@ -1538,12 +1564,10 @@
   // Optional URL parameters to share or preview specific views of the world:
   //   ?cam=<degrees>     camera orbit angle around the girl (0 = behind her, 90 = right side)
   //   ?pos=<x>,<z>       starting position on the island
-  //   ?dist=<number>     camera distance from the girl
   //   ?pitch=<radians>   camera elevation angle (0.12 .. 1.25)
   const params = new URLSearchParams(location.search);
   if (params.has('cam')) camAngle = parseFloat(params.get('cam')) * Math.PI / 180;
   if (params.has('pos')) { const p = params.get('pos').split(',').map(Number); girlPos.set(p[0] || 1.2, 0, p[1] !== undefined ? p[1] : 4.6); }
-  if (params.has('dist')) camDist = clamp(parseFloat(params.get('dist')), 4.5, 17);
   if (params.has('pitch')) camPitch = clamp(parseFloat(params.get('pitch')), 0.12, 1.25);
 
   window.addEventListener('keydown', e => {
@@ -1556,39 +1580,26 @@
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-  // pointer drag to orbit the third-person camera (+ two-finger pinch zoom on touchscreens)
+  // pointer drag to orbit the third-person camera (single finger / mouse — no zooming)
   let dragging = false, lastX = 0, lastY = 0, moved = 0;
   const canvas = renderer.domElement;
   canvas.style.touchAction = 'none';
   const activePointers = new Map();                       // pointerId -> {x, y} — tracks every finger on the screen
-  let lastPinchDist = null;
+  let dragOwner = null;                                    // pointerId that owns the current orbit drag
   canvas.addEventListener('pointerdown', e => {
     markActive();
     if (e.pointerType === 'touch') hideHud(true);         // touching the phone screen dismisses the help card
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
-    if (activePointers.size === 1) {
-      dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY;
-    } else {                                               // second finger down → switch to pinch mode
-      dragging = false;
-      const pts = [...activePointers.values()];
-      lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (dragOwner === null) {                              // first finger/mouse down → start the orbit drag
+      dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; dragOwner = e.pointerId;
     }
   });
   canvas.addEventListener('pointermove', e => {
     if (!activePointers.has(e.pointerId)) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     markActive();
-    if (activePointers.size === 2) {                       // two fingers → pinch to zoom
-      const pts = [...activePointers.values()];
-      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      if (lastPinchDist != null && d > 0) {
-        camDist = clamp(camDist + (lastPinchDist - d) * 0.03, 4.5, 17);   // fingers spread → zoom in
-      }
-      lastPinchDist = d;
-      return;
-    }
-    if (!dragging) return;
+    if (!dragging || e.pointerId !== dragOwner) return;   // only the dragging pointer orbits the camera
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
     moved += Math.abs(dx) + Math.abs(dy);
     camAngle -= dx * 0.0055;
@@ -1597,16 +1608,10 @@
   });
   function endPointer(e) {
     activePointers.delete(e.pointerId);
-    if (activePointers.size < 2) lastPinchDist = null;
-    if (activePointers.size === 0) { dragging = false; }
-    else if (activePointers.size === 1) {                   // one finger lifted — resume orbit with the remaining one
-      const p = [...activePointers.values()][0];
-      dragging = true; moved = 999; lastX = p.x; lastY = p.y;   // large `moved` so a tap-inspect does not fire after the pinch
-    }
+    if (e.pointerId === dragOwner) { dragging = false; dragOwner = null; }
   }
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
-  canvas.addEventListener('wheel', e => { markActive(); camDist = clamp(camDist + e.deltaY * 0.012, 4.5, 17); e.preventDefault(); }, { passive: false });
 
   // click (without drag) to inspect an object and see its name in the HUD
   const raycaster = new THREE.Raycaster();
@@ -2040,7 +2045,7 @@
         const hit = collideSegment(carState.x, carState.z, w, carR);
         if (hit) { carState.x = hit[0]; carState.z = hit[1]; }
       }
-      // drive through the fence — every segment hit is destroyed (and Ozzy is free once they are all gone)
+      // drive through the fence — every segment hit is destroyed (Ozzy is free as soon as one of them goes)
       for (const s of aliveFenceSegments()) {
         const hit = collideSegment(carState.x, carState.z, s, carR + 0.15);
         if (hit) destroyFenceSegment(s);
