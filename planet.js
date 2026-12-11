@@ -1,14 +1,13 @@
 /* ============================================================
-   LITTLE PLANET — a tiny storybook world you can walk around in
+   VILMA — a tiny storybook world you can walk around in
    as a little girl with blond hair and a braid on top of her head.
 
    Controls (desktop):
-     W A S D / arrow keys ........ walk
-     Shift .................... run
+     W A S D / arrow keys ........ walk (always runs — no slow mode)
+     Shift .................. interact: catch the chicken, collect eggs, fill the basket, enter the house, pick up the key, hop in the car
      Space .................. jump
      Mouse drag ......... look around (third-person camera)
      Wheel .............. zoom in / out
-     E .................. pet the cat when you are close by
      R .................. reset position & camera angle
    ============================================================ */
 (function () {
@@ -23,6 +22,8 @@
     let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI;
     return a + d * (1 - Math.exp(-lambda * dt));
   }
+  // ease-out cubic — fast start, gentle landing (used for the door swing)
+  const easeOutCubic = k => 1 - Math.pow(1 - k, 3);
   const TAU = Math.PI * 2;
 
   // deterministic pseudo-random so the world looks the same every load
@@ -196,7 +197,7 @@
   house.userData.label = 'A little red-roofed house';
 
   const wallMat = M(0xf5e3b8, { roughness: .92 });
-  const frameMat = M(0xffffff, { roughness: .8 });
+  const frameMat = M(0x8a6b4f, { roughness: .85 });   // wooden frames — same warm brown as the fence and mailbox post
   // transparent glass so you can see the little girl inside through the windows
   const glassMatHouse = new THREE.MeshStandardMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.30, roughness: .12, metalness: 0 });
 
@@ -235,8 +236,8 @@
       box(t, h, T + 0.06, frameMat, house, cx + w / 2 + t / 2, cy, cz);            // right bar
       box(w * 0.05, h, T + 0.08, frameMat, house, cx, cy, cz);                       // center mullion
     } else {                                              // opening in a wall facing +/- x
-      box(t, t, w + 2 * t, frameMat, house, cx, cy - h / 2 - t / 2, cz);   // bottom bar
-      box(t, t, w + 2 * t, frameMat, house, cx, cy + h / 2 + t / 2, cz);   // top bar
+      box(T + 0.06, t, w + 2 * t, frameMat, house, cx, cy - h / 2 - t / 2, cz);   // bottom bar (thick enough to match the vertical bars and the wall)
+      box(T + 0.06, t, w + 2 * t, frameMat, house, cx, cy + h / 2 + t / 2, cz);   // top bar
       box(T + 0.06, h, t, frameMat, house, cx, cy, cz - w / 2 - t / 2);            // left bar
       box(T + 0.06, h, t, frameMat, house, cx, cy, cz + w / 2 + t / 2);            // right bar
       box(T + 0.08, h, w * 0.05, frameMat, house, cx, cy, cz);                       // center mullion
@@ -247,9 +248,15 @@
     return box(T + 0.02, h, w, glassMatHouse, house, cx, cy, cz);
   }
 
-  // front doorway frame (no panel — you can walk straight through it)
+  // front doorway frame + a wooden door panel that swings open once the basket is full
   frameAround(0, DOOR_H / 2, 1.5, DOOR_W, DOOR_H, 'z');
-  glassPane(0, DOOR_H / 2, 1.5, DOOR_W, DOOR_H, 'z');            // open doorway with a clear pane
+  const woodDoorMat = M(0x7d5a3c, { roughness: .9 });            // warm brown — matches the frames and fence
+  const doorGroup = new THREE.Group();
+  doorGroup.position.set(-DOOR_W / 2, 0, 1.5);                       // pivot at the left edge of the opening (local house coords)
+  house.add(doorGroup);
+  const doorPanel = box(DOOR_W - 0.04, DOOR_H - 0.06, 0.09, woodDoorMat, doorGroup, DOOR_W / 2, (DOOR_H - 0.06) / 2 + 0.03, 0);
+  // little wooden handle knob on the right edge of the panel
+  sphere(0.055, 10, 8, M(0xffd23f, { roughness: .35, metalness: .65 }), doorGroup, DOOR_W - 0.16, 1.02, 0.07);
 
   // back wall window (big)
   frameAround(0, (WIN_BOTTOM + WIN_TOP) / 2, -1.5, 2.60, WIN_TOP - WIN_BOTTOM, 'z');
@@ -275,7 +282,7 @@
   keyGroup.position.set(1.15, 0.05, -0.95);                       // far corner of the room — off the rug so she has to walk over to it
   house.add(keyGroup);
   keyGroup.rotation.y = 0.5;
-  keyGroup.userData.label = 'A little golden key — press E nearby to pick it up!';
+  keyGroup.userData.label = 'A little golden key';
   const keyMat = M(0xffd23f, { roughness: .35, metalness: .65 });
   const keyRing = mesh(new THREE.TorusGeometry(0.09, 0.028, 8, 18), keyMat, keyGroup, -0.20, 0, 0);
   keyRing.rotation.x = Math.PI / 2;                                // lie flat on the floor
@@ -306,6 +313,95 @@
     smokePuffs.push(p);
   }
   shadowed(house);
+
+  // ----- attic + long wooden pole over the front yard, with a hanging basket that opens the house door when full -----
+  const woodMat = M(0x8a6b4f, { roughness: .95 });            // warm brown — same family as the frames and fence
+  const darkWoodMat = M(0x6b4a33, { roughness: .95 });
+
+  // little attic box attached to the front wall above the doorway (under the eave) — house centre is at (-4.8, -3.6)
+  box(1.30, 0.44, 0.50, woodMat, world, -4.8, 2.72, -3.6 + 1.5 + 0.22);   // front face of the house is at z = -2.10
+
+  // long wooden pole extending from the attic over the yard toward the path (spans z from -2.15 to +2.45)
+  box(0.14, 0.12, 4.60, woodMat, world, -4.8, 2.92, -3.6 + 3.75);
+
+  // hanging basket — ropes from the pole down to a little wooden bowl (world position of the hang point: over the front yard)
+  const BASKET_X = -4.8, BASKET_Z = -3.6 + 4.60;                        // world position of the hang point
+  const BASKET_HANG_Y = 1.95, BASKET_LOW_Y = 0.55;                       // resting height vs. fully-lowered height
+  const basketGroup = new THREE.Group();
+  basketGroup.position.set(BASKET_X, BASKET_HANG_Y, BASKET_Z);
+  world.add(basketGroup);
+  basketGroup.userData.label = 'A little wooden basket';
+
+  // ropes — thin boxes from the pole underside down to the rim (updated every frame so they follow the basket)
+  const ropeMat = M(0x5a3d2b, { roughness: .95 });
+  const ropes = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU + Math.PI / 6;
+    const r = mesh(new THREE.BoxGeometry(0.035, 1, 0.035), ropeMat, world, BASKET_X + Math.cos(a) * 0.38, 2.4, BASKET_Z + Math.sin(a) * 0.38);
+    r.userData.angle = a;
+    ropes.push(r);
+  }
+
+  // keep the three ropes glued to the pole underside and the basket rim as it lowers (called every frame)
+  function updateRopes() {
+    const topY = 2.86;                       // underside of the pole (pole center y=2.92, height 0.12)
+    for (const r of ropes) {
+      const a = r.userData.angle;
+      const bottomY = basketGroup.position.y + 0.16;   // rim point on the basket
+      const len = Math.max(0.05, topY - bottomY);
+      r.scale.y = len;
+      r.position.set(BASKET_X + Math.cos(a) * 0.38, (topY + bottomY) / 2, BASKET_Z + Math.sin(a) * 0.38);
+    }
+  }
+  updateRopes();                       // start with the basket at its resting height
+
+  // basket body — shallow wooden bowl with a darker rim
+  const basketBody = mesh(new THREE.CylinderGeometry(0.50, 0.34, 0.32, 14), woodMat, basketGroup, 0, 0, 0);
+  shadowed(basketBody);
+  const basketRim = mesh(new THREE.TorusGeometry(0.50, 0.05, 8, 20), darkWoodMat, basketGroup, 0, 0.16, 0);
+  basketRim.rotation.x = Math.PI / 2;
+
+  // little eggs inside the basket — one appears per deposited egg (up to five)
+  const basketEggs = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + 0.4;
+    const e = sphere(0.085, 10, 8, M(0xfdf6e3, { roughness: .55 }), basketGroup, Math.cos(a) * 0.20, 0.06, Math.sin(a) * 0.20);
+    e.scale.set(1, 1.35, 1);
+    e.visible = false;
+    basketEggs.push(e);
+  }
+
+  // ---------------- mailbox closer to the house than before — interacting with it drops three hint letters nearby ----------------
+  const MAILBOX_X = -2.2, MAILBOX_Z = -1.1;                       // halfway closer to the house (-4.8,-3.6) than its old spot (0.4,1.4)
+  const mailbox = new THREE.Group();
+  mailbox.position.set(MAILBOX_X, 0, MAILBOX_Z);
+  world.add(mailbox);
+  mailbox.userData.label = 'A little mailbox';
+
+  const mbPostMat = M(0x6b4a33, { roughness: .95 });                // wooden post
+  box(0.16, 1.05, 0.16, mbPostMat, mailbox, 0, 0.525, 0);
+  const mbBodyMat = M(0x5e1f16, { roughness: .55 });                // darker red body
+  box(0.62, 0.34, 0.44, mbBodyMat, mailbox, 0, 1.22, 0);
+  const mbCapMat = M(0x7a2d22, { roughness: .5 });                   // slightly lighter dark red cap — reads as the rounded lid at this scale
+  box(0.70, 0.09, 0.50, mbCapMat, mailbox, 0, 1.42, 0);
+  // thin dark slot on top of the cap where the letter goes in
+  box(0.34, 0.05, 0.10, M(0x141a22, { roughness: .6 }), mailbox, 0, 1.47, 0);
+
+  // leveler — small gauge on the front face of the body showing how many eggs are in the basket (0..5 → fill height)
+  const LEVELER_BOTTOM = 1.12;                       // local y of the gauge's bottom edge (body spans y 1.05..1.39)
+  const levelerFrame = box(0.10, 0.26, 0.03, M(0x141a22, { roughness: .6 }), mailbox, 0, 1.22, 0.235);
+  const levelerFill = box(0.06, 1, 0.02, M(0xffd23f, { emissive: 0xffb347, emissiveIntensity: .5 }), mailbox, 0, LEVELER_BOTTOM + 0.001, 0.245);
+  levelerFill.scale.y = 0.001;                       // start empty — the gauge fills as eggs go into the basket
+
+  shadowed(mailbox);
+
+  // NOTE: updateLeveler() is only called after eggsInBasket exists (in tryInteract / resetView) — never before, or it would hit a TDZ error
+  function updateLeveler() {
+    const frac = clamp(eggsInBasket / 5, 0, 1);
+    const h = Math.max(0.001, frac * 0.20);                       // gauge interior height is 0.20 (frame spans y 1.09..1.35)
+    levelerFill.scale.y = h;
+    levelerFill.position.y = LEVELER_BOTTOM + h / 2;
+  }
 
   // ---------------- big tree ----------------
   const tree = new THREE.Group();
@@ -352,8 +448,8 @@
   world.add(car);
   car.userData.label = 'A little red car';
 
-  const bodyMat = M(0xd94f3d, { roughness: .45, metalness: .15 });
-  box(1.75, 0.55, 3.25, bodyMat, car, 0, 0.62, 0);           // lower body
+  const carBodyMat = M(0xd94f3d, { roughness: .45, metalness: .15 });
+  box(1.75, 0.55, 3.25, carBodyMat, car, 0, 0.62, 0);           // lower body
   // tinted windshield so you can see the little girl inside when she hops in
   const glassMat = new THREE.MeshStandardMaterial({ color: 0xa8cfe4, transparent: true, opacity: 0.5, roughness: .12, metalness: 0 });
   // cabriolet: no roof — just a raked windshield and two visible seat backs
@@ -380,50 +476,57 @@
   sphere(0.11, 10, 8, tailMat, car, 0.55, 0.72, -1.63);
   shadowed(car);
 
-  // ---------------- the cat (usually naps by the doorstep, but wanders around sometimes) ----------------
+  // ---------------- the chicken (usually naps by the doorstep, but wanders around sometimes) ----------------
   const cat = new THREE.Group();
   cat.position.set(-3.35, 0, -1.15);
   world.add(cat);
-  cat.userData.label = 'A little orange cat — press E to pet it!';
+  cat.userData.label = 'A little chicken';
   // scale the whole animal down so it reads as a small pet next to the house door
-  cat.scale.setScalar(0.55);
+  cat.scale.setScalar(0.58);
 
-  const furMat = M(0xe8964a, { roughness: .95 });
-  const creamMat = M(0xf7e3c2, { roughness: .95 });
-  // haunches + chest (sitting pose)
-  const haunch = sphere(0.42, 14, 10, furMat, cat, 0, 0.34, -0.05);
+  const bodyMat = M(0xfdf6e3, { roughness: .95 });        // cream body
+  const wingMat = M(0xe8c98f, { roughness: .95 });         // tan wings / tail fan
+  // round haunches + chest (sitting pose)
+  const haunch = sphere(0.42, 14, 10, bodyMat, cat, 0, 0.34, -0.05);
   haunch.scale.set(1.15, 0.85, 1.25);
-  const chest = sphere(0.33, 14, 10, creamMat, cat, 0, 0.62, 0.12);
+  const chest = sphere(0.33, 14, 10, bodyMat, cat, 0, 0.62, 0.12);
   chest.scale.set(0.95, 1.15, 0.85);
-  // head + ears
-  const head = sphere(0.34, 16, 12, furMat, cat, 0, 1.02, 0.10);
-  const earGeo = new THREE.ConeGeometry(0.15, 0.30, 8);
-  const earL = mesh(earGeo, furMat, cat, -0.20, 1.32, 0.06);
-  earL.rotation.z = 0.35;
-  const earR = mesh(earGeo, furMat, cat, 0.20, 1.32, 0.06);
-  earR.rotation.z = -0.35;
-  // eyes / nose / mouth hints
+  // tan wing ovals on the sides
+  const wingL = sphere(0.20, 10, 8, wingMat, cat, -0.30, 0.55, 0.05);
+  wingL.scale.set(0.45, 1.15, 0.85);
+  const wingR = sphere(0.20, 10, 8, wingMat, cat, 0.30, 0.55, 0.05);
+  wingR.scale.set(0.45, 1.15, 0.85);
+  // head + red comb bumps on top
+  const head = sphere(0.34, 16, 12, bodyMat, cat, 0, 1.02, 0.10);
+  const combGeo = new THREE.SphereGeometry(0.09, 8, 6);
+  for (let i = -1; i <= 1; i++) {
+    const bump = mesh(combGeo, M(0xe23b3b, { roughness: .7 }), cat, i * 0.13, 1.33 + Math.abs(i) * -0.03, 0.06);
+    bump.scale.set(1, 1.35, 1);
+  }
+  // orange cone beak pointing forward
+  const beak = mesh(new THREE.ConeGeometry(0.09, 0.22, 8), M(0xff9f2e, { roughness: .6 }), cat, 0, 0.98, 0.44);
+  beak.rotation.x = Math.PI / 2;
+  // dark eyes
   sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), cat, -0.13, 1.08, 0.40);
   sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), cat, 0.13, 1.08, 0.40);
-  const catNose = mesh(new THREE.ConeGeometry(0.05, 0.07, 8), M(0xe06a7a, { roughness: .6 }), cat, 0, 0.99, 0.43);
-  catNose.rotation.x = Math.PI / 2;
-  // front paws resting on the ground
-  sphere(0.11, 10, 8, creamMat, cat, -0.16, 0.12, 0.30);
-  sphere(0.11, 10, 8, creamMat, cat, 0.16, 0.12, 0.30);
-  // curled tail on a pivot so it can wag
+  // two legs + little feet resting on the ground
+  const legMat = M(0xff9f2e, { roughness: .7 });
+  cyl(0.045, 0.05, 0.22, 8, legMat, cat, -0.16, 0.11, 0.18);
+  cyl(0.045, 0.05, 0.22, 8, legMat, cat, 0.16, 0.11, 0.18);
+  sphere(0.09, 8, 6, legMat, cat, -0.16, 0.03, 0.26);
+  sphere(0.09, 8, 6, legMat, cat, 0.16, 0.03, 0.26);
+  // tail fan of cones on a pivot so it can wag
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, 0.28, -0.42);
+  tailPivot.position.set(0, 0.42, -0.40);
   cat.add(tailPivot);
-  const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0.05, 0.10, -0.35),
-    new THREE.Vector3(-0.12, 0.42, -0.55),
-    new THREE.Vector3(-0.30, 0.72, -0.45)
-  ]);
-  const tail = mesh(new THREE.TubeGeometry(tailCurve, 20, 0.085, 8, false), furMat, tailPivot, 0, 0, 0);
+  for (let i = -1; i <= 1; i++) {
+    const cone = mesh(new THREE.ConeGeometry(0.10, 0.55, 8), wingMat, tailPivot, i * 0.14, 0.18, -0.12);
+    cone.rotation.x = -Math.PI / 2 + 0.35;   // point backwards and slightly up
+    cone.rotation.z = i * 0.45;              // fan out sideways
+  }
   shadowed(cat);
 
-  // little floating "Zzz" letters that drift up while the cat is resting (sleepy pose)
+  // little floating "Zzz" letters that drift up while the chicken is resting (sleepy pose)
   const zzzCanvas = document.createElement('canvas');
   zzzCanvas.width = 64; zzzCanvas.height = 64;
   const zctx = zzzCanvas.getContext('2d');
@@ -440,7 +543,7 @@
     zzzSprites.push(sp);
   }
 
-  // ----- little heart balloon that floats up when you pet the cat -----
+  // ----- little heart balloon that floats up when you pet the chicken -----
   const heartCanvas = document.createElement('canvas');
   heartCanvas.width = heartCanvas.height = 64;
   const hctx = heartCanvas.getContext('2d');
@@ -458,12 +561,12 @@
     HEART_POOL.push({ sp: sp, life: 0, maxLife: 1, startX: 0, startY: 0, startZ: 0 });
   }
   let heartCursor = 0;
-  function spawnHeart() {
+  function spawnHeart(x, y, z) {
     const p = HEART_POOL[heartCursor]; heartCursor = (heartCursor + 1) % HEART_POOL.length;
     p.sp.visible = true;
-    p.startX = cat.position.x;                       // floats up from the spot where she was petted
-    p.startY = cat.position.y + 1.15;                // just above the cat's head
-    p.startZ = cat.position.z;
+    p.startX = x !== undefined ? x : cat.position.x;   // floats up from the spot where she was petted
+    p.startY = y !== undefined ? y : cat.position.y + 1.15;   // just above the chicken's head
+    p.startZ = z !== undefined ? z : cat.position.z;
     p.maxLife = 1.6 + rand() * 0.5;
     p.life = p.maxLife;
     p.sp.material.opacity = 0.95;
@@ -511,7 +614,7 @@
     return g;
   }
   // scatter flowers but keep the path and buildings clear
-  const blocked = [{ x: -4.8, z: -3.6, r: 2.9 }, { x: 3.1, z: -6.4, r: 1.9 }, { x: -1.9, z: 7.4, r: 1.6 }];
+  const blocked = [{ x: -4.8, z: -3.6, r: 2.9 }, { x: 3.1, z: -6.4, r: 1.9 }, { x: -1.9, z: 7.4, r: 1.6 }, { x: MAILBOX_X, z: MAILBOX_Z, r: 0.9 }];
   for (let i = 0; i < 46; i++) {
     const a = rand() * TAU, d = 3 + rand() * 12.5;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
@@ -539,13 +642,16 @@
     b.rotation.set(rand() * TAU, rand() * TAU, rand() * TAU);
     shadowed(b);
   }
-  // little rocks
+  // little rocks — keep the walkway clear: any rock that lands on the stone path is moved aside
   const rockMat = M(0x9a958c, { roughness: 1, flatShading: true });
   for (let i = 0; i < 18; i++) {
     const a = rand() * TAU, d = 4 + rand() * 11.5;
-    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    let x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (blocked.some(b => Math.hypot(x - b.x, z - b.z) < b.r + 0.5)) continue;
     const r = 0.18 + rand() * 0.30;
+    let minPathD = Infinity;
+    for (let t = 0; t <= 1.0001; t += 0.05) { const p = pathPoint(t); const dP = Math.hypot(x - p.x, z - p.y); if (dP < minPathD) minPathD = dP; }
+    if (minPathD < 1.15) { x = -9.5; z = 4.5; }   // somewhere clear of the path, house, tree, car and mailbox
     const rk = mesh(new THREE.DodecahedronGeometry(r, 0), rockMat, world, x, r * 0.45, z);
     rk.rotation.set(rand() * TAU, rand() * TAU, rand() * TAU);
     shadowed(rk);
@@ -820,7 +926,7 @@
     }
   }
 
-  // ---------------- house wall segments + collision helpers (shared by the girl and the cat) ----------------
+  // ---------------- house wall segments + collision helpers (shared by the girl and the chicken) ----------------
   // The house is axis-aligned at world position (HOUSE_X, HOUSE_Z). Its walls are modelled as line
   // segments so the girl can walk through the open doorway while every other wall still blocks her.
   const HOUSE_X = -4.8, HOUSE_Z = -3.6;                       // world position of the house centre
@@ -860,24 +966,36 @@
   const carCollider = { x: -1.9, z: 7.4, r: 1.15, followCar: true };        // car body (approx) — synced from carState each frame
   const colliders = [
     { x: 3.1, z: -6.4, r: 1.30 },     // tree trunk
+    { x: MAILBOX_X, z: MAILBOX_Z, r: 0.30 },   // mailbox post
     carCollider,                       // car body (approx)
     catCollider
   ];
 
-  // ---------------- the cat wanders around from time to time ----------------
+  // ---------------- the chicken wanders around from time to time ----------------
   const catHome = new THREE.Vector3(-3.35, 0, -1.15);   // where it usually naps by the doorstep
   let catState = 'idle';            // 'idle' (resting) or 'walk' (heading to a chosen spot)
   let catTimer = 1.2 + rand() * 1.8;     // time until it decides to move again
   const catTarget = new THREE.Vector3(catHome.x, 0, catHome.z);
   let catWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
 
-  // Obstacles the cat must avoid: every wall segment of the house plus the tree trunk and car body.
+  // Obstacles the chicken must avoid: every wall segment of the house plus the tree trunk and car body.
   function catObstacles() {
-    return [...houseWalls, ...colliders.filter(c => !c.followCat)];
+    return [...houseWalls, ...colliders.filter(c => !c.followCat && !c.followOzzy), ...aliveFenceSegments()];
+  }
+
+  // A straight line from a to b is clear of the girl if no sampled point (excluding the very start) comes within ~4.5 m of her —
+  // before being caught, the chicken must never walk toward/through her or it will oscillate back and forth.
+  function pathClearOfGirl(a, b) {
+    for (let i = 1; i <= 8; i++) {                       // skip t=0 — the start point is allowed to be close by
+      const t = i / 8;
+      const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+      if (Math.hypot(x - girlPos.x, z - girlPos.z) < 4.5) return false;
+    }
+    return true;
   }
 
   // A straight line from a to b is clear if no sampled point (excluding the very start, which may sit
-  // inside an exclusion zone because the cat naps right next to the house doorstep) hits an obstacle.
+  // inside an exclusion zone because the chicken naps right next to the house doorstep) hits an obstacle.
   function pathClear(a, b) {
     for (let i = 1; i <= 8; i++) {                       // skip t=0 — the start point is allowed to be close by
       const t = i / 8;
@@ -894,16 +1012,359 @@
     return true;
   }
 
+  // Push a cat out of walls / fence segments / circular obstacles — same approach as the girl's collision response
+  function pushCatOut(catGroup, isOzzy) {
+    const radius = 0.30;                       // body radius used for wall/fence tests (matches pathClear)
+    let px = catGroup.position.x, pz = catGroup.position.z;
+    for (const w of houseWalls) {
+      const hit = collideSegment(px, pz, w, radius);
+      if (hit) { px = hit[0]; pz = hit[1]; }
+    }
+    for (const s of aliveFenceSegments()) {
+      const hit = collideSegment(px, pz, s, radius);
+      if (hit) { px = hit[0]; pz = hit[1]; }
+    }
+    // circular obstacles — tree trunk, mailbox post and the car body
+    const circles = [{ x: 3.1, z: -6.4, r: 1.30 }, { x: MAILBOX_X, z: MAILBOX_Z, r: 0.30 }, carCollider];
+    for (const c of circles) {
+      const dx = px - c.x, dz = pz - c.z;
+      const d = Math.hypot(dx, dz);
+      if (d < c.r + radius && d > 1e-6) {
+        const s = (c.r + radius) / d;
+        px = c.x + dx * s; pz = c.z + dz * s;
+      }
+    }
+    // the other pet is an obstacle too — keep them from overlapping each other
+    const other = isOzzy ? catCollider : ozzyCollider;
+    if (other) {
+      const dx = px - other.x, dz = pz - other.z;
+      const d = Math.hypot(dx, dz);
+      if (d < other.r + radius && d > 1e-6) {
+        const s = (other.r + radius) / d;
+        px = other.x + dx * s; pz = other.z + dz * s;
+      }
+    }
+    catGroup.position.x = px; catGroup.position.z = pz;
+  }
+
   function pickCatTarget() {
     for (let attempt = 0; attempt < 20; attempt++) {
       const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island
       const tx = catHome.x + Math.cos(a) * r;
       const tz = catHome.z + Math.sin(a) * r;
       if (Math.hypot(tx, tz) > 14.2) continue;           // stay on the island
+      const dGirl = Math.hypot(tx - girlPos.x, tz - girlPos.z);
+      if (petCount < 3 && dGirl < 4.5) continue;         // before being caught — don't wander close to her (no oscillation while she stands still)
       const cand = new THREE.Vector3(tx, 0, tz);
+      if (petCount < 3 && !pathClearOfGirl(cat.position, cand)) continue;   // before being caught — don't walk a path that passes close to her either
       if (pathClear(cat.position, cand)) return cand;    // straight line must not clip obstacles
     }
     return null;                                       // nowhere sensible — stay put and try again later
+  }
+
+  // ----- pet tracking + egg mechanic: until the chicken is petted 3 times it flees from you; every catch drops an egg -----
+  let petCount = 0;                       // how many times the little chicken has been petted (3 → it moves normally again)
+  const eggs = [];                        // { group } — the little eggs lying on the ground, or null once picked up / deposited
+  let eggsInHand = 0;                     // how many eggs she is carrying (needed for the basket)
+  let eggsInBasket = 0;                   // how many eggs are in the basket (5 → it lowers and opens the house door)
+  let basketFull = false;                 // true once five eggs are in — the basket has lowered and the door is open
+  let basketAnim = null;                  // { t, dur } while the basket slides down on its ropes
+  let doorAnim = null;                    // { t, dur } while the wooden door swings open
+
+  function makeEggMesh() {
+    const g = new THREE.Group();
+    // little white oval — reads as an egg from above
+    const e = sphere(0.085, 10, 8, M(0xfdf6e3, { roughness: .55 }), g, 0, 0.11, 0);
+    e.scale.set(1, 1.35, 1);
+    shadowed(g);
+    return g;
+  }
+
+  function spawnEggNearChicken() {
+    if (basketFull) return;               // no more eggs once the basket is full and the door is open
+    const a = rand() * TAU, dist = 0.9 + rand() * 0.8;     // land 0.9–1.7 m from the chicken in a random direction
+    let ex = cat.position.x + Math.cos(a) * dist, ez = cat.position.z + Math.sin(a) * dist;
+    const rr = Math.hypot(ex, ez); if (rr > 14.2) { const s = 14.2 / rr; ex *= s; ez *= s; }   // keep the landing spot on the island
+    const g = makeEggMesh();
+    g.position.set(ex, 0, ez);
+    world.add(g);
+    eggs.push({ group: g });
+  }
+
+  // ----- hint letters: interacting with the mailbox drops three little letters nearby — each one is a tiny clue -----
+  const HINT_LETTER_TEXTS = ['We need five eggs', 'Ripe apples are on the tree', 'Jump!'];
+  const hintLetters = [];                 // { group } — the letter lying on the ground, or null once picked up
+  let hintLettersSpawned = false;         // true once the mailbox has dropped its three letters (only one set at a time)
+
+  function makeHintLetterMesh(text) {
+    const g = new THREE.Group();
+    // little white card with dark wrapped text drawn on it (canvas texture) so it reads as a letter from above
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 192;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fffdf5';
+    ctx.strokeStyle = '#2c3a4d';
+    ctx.lineWidth = 8;
+    ctx.lineJoin = 'round';
+    const r = 22, x0 = 10, y0 = 10, w = 236, h = 172;
+    ctx.beginPath();
+    ctx.moveTo(x0 + r, y0);
+    ctx.arcTo(x0 + w, y0, x0 + w, y0 + h, r);
+    ctx.arcTo(x0 + w, y0 + h, x0, y0 + h, r);
+    ctx.arcTo(x0, y0 + h, x0, y0, r);
+    ctx.arcTo(x0, y0, x0 + w, y0, r);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // wrapped dark text — word-wrapped onto as many lines as it needs
+    ctx.fillStyle = '#2c3a4d';
+    ctx.font = 'bold 30px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const words = text.split(' ');
+    const lines = []; let line = '';
+    for (const word of words) {
+      const test = line ? line + ' ' + word : word;
+      if (ctx.measureText(test).width > w - 44 && line) { lines.push(line); line = word; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    const lineH = 40;
+    const centerY = y0 + h / 2;                       // vertical centre of the card
+    const startY = centerY - ((lines.length - 1) * lineH) / 2;
+    for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], x0 + w / 2, startY + i * lineH);
+    const tex = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+    const plane = mesh(new THREE.PlaneGeometry(0.62, 0.46), mat, g, 0, 0, 0);
+    plane.rotation.x = -Math.PI / 2 + 0.28;   // lying mostly flat with a slight tilt toward the camera side
+    return g;
+  }
+
+  function spawnHintLetters() {
+    if (hintLettersSpawned) return;           // only one set of letters at a time — silently ignore repeat presses
+    hintLettersSpawned = true;
+    const spots = [];
+    for (let i = 0; i < 3; i++) {             // three different places — spread around the mailbox, well apart from each other
+      let placed = null;
+      for (let attempt = 0; attempt < 12 && !placed; attempt++) {
+        const a = rand() * TAU, dist = 1.2 + rand() * 1.2;   // land 1.2–2.4 m from the mailbox in a random direction
+        let lx = MAILBOX_X + Math.cos(a) * dist, lz = MAILBOX_Z + Math.sin(a) * dist;
+        const rr = Math.hypot(lx, lz); if (rr > 14.2) { const s = 14.2 / rr; lx *= s; lz *= s; }   // keep the landing spot on the island
+        if (spots.some(p => Math.hypot(lx - p[0], lz - p[1]) < 1.5)) continue;   // keep the three letters well apart
+        placed = [lx, lz];
+      }
+      if (!placed) {                          // fallback — drop it right next to the mailbox anyway
+        const a = rand() * TAU;
+        let lx = MAILBOX_X + Math.cos(a) * 1.2, lz = MAILBOX_Z + Math.sin(a) * 1.2;
+        const rr = Math.hypot(lx, lz); if (rr > 14.2) { const s = 14.2 / rr; lx *= s; lz *= s; }
+        placed = [lx, lz];
+      }
+      spots.push(placed);
+      const g = makeHintLetterMesh(HINT_LETTER_TEXTS[i]);
+      g.position.set(placed[0], 0.12, placed[1]);
+      world.add(g);
+      hintLetters.push({ group: g });
+    }
+  }
+
+  // ----- apple boost: each eaten apple gives +5s of moving speed (capped at 30s total) — a thin bar on top shows the remaining time -----
+  let boostTime = 0;                       // seconds of boost left (max 30)
+
+  // ----- fenced area on the east side of the island — locks a second grey and white cat (Ozzy); destroying every segment with the car frees him -----
+  const FENCE_MIN_X = 4.6, FENCE_MAX_X = 9.4, FENCE_MIN_Z = -3.2, FENCE_MAX_Z = 1.6;   // east side of the island — away from the house and tree
+
+  function makeFenceSegment(ax, az, bx, bz) {
+    const g = new THREE.Group();
+    const len = Math.hypot(bx - ax, bz - az);
+    const ang = Math.atan2(bx - ax, bz - az);                       // rotation around Y so the segment runs along its length
+    g.position.set(ax, 0, az);
+    g.rotation.y = ang;
+    world.add(g);
+    const woodMat = M(0x8a6b4f, { roughness: .95 });
+    // two horizontal rails running the length of the segment
+    box(0.07, 0.09, len, woodMat, g, 0, 0.34, len / 2);
+    box(0.07, 0.09, len, woodMat, g, 0, 0.62, len / 2);
+    // vertical pickets every ~0.45 m along the segment
+    const n = Math.max(2, Math.round(len / 0.45) + 1);
+    for (let i = 0; i < n; i++) {
+      const z = (i / (n - 1)) * len;
+      box(0.10, 0.78, 0.06, woodMat, g, 0, 0.39, z);
+    }
+    shadowed(g);
+    return { ax: ax, az: az, bx: bx, bz: bz, alive: true, group: g };
+  }
+
+  const fenceSegments = [
+    makeFenceSegment(FENCE_MIN_X, FENCE_MIN_Z, FENCE_MAX_X, FENCE_MIN_Z),                       // north side (full width)
+    makeFenceSegment(FENCE_MIN_X, FENCE_MAX_Z, FENCE_MAX_X, FENCE_MAX_Z),                       // south side (full width — no gap; only the car can destroy it)
+    makeFenceSegment(FENCE_MIN_X, FENCE_MIN_Z, FENCE_MIN_X, FENCE_MAX_Z),                       // west side (full depth)
+    makeFenceSegment(FENCE_MAX_X, FENCE_MIN_Z, FENCE_MAX_X, FENCE_MAX_Z)                        // east side (full depth)
+  ];
+
+  function aliveFenceSegments() { return fenceSegments.filter(s => s.alive); }
+
+  // ----- Ozzy — a little grey and white cat locked inside the fenced area -----
+  const ozzy = new THREE.Group();
+  ozzy.position.set(7.0, 0, -0.8);                       // east side of the island, just inside the fenced area
+  world.add(ozzy);
+  ozzy.userData.label = 'A little grey and white cat';
+  ozzy.scale.setScalar(0.55);
+
+  const ozzyFurMat = M(0x9aa3ad, { roughness: .95 });     // grey fur
+  const ozzyCreamMat = M(0xf2f4f6, { roughness: .95 });   // white chest / paws
+  const ozzyHaunch = sphere(0.42, 14, 10, ozzyFurMat, ozzy, 0, 0.34, -0.05);
+  ozzyHaunch.scale.set(1.15, 0.85, 1.25);
+  const ozzyChest = sphere(0.33, 14, 10, ozzyCreamMat, ozzy, 0, 0.62, 0.12);
+  ozzyChest.scale.set(0.95, 1.15, 0.85);
+  const ozzyHead = sphere(0.34, 16, 12, ozzyFurMat, ozzy, 0, 1.02, 0.10);
+  const ozzyEarGeo = new THREE.ConeGeometry(0.15, 0.30, 8);
+  const ozzyEarL = mesh(ozzyEarGeo, ozzyFurMat, ozzy, -0.20, 1.32, 0.06);
+  ozzyEarL.rotation.z = 0.35;
+  const ozzyEarR = mesh(ozzyEarGeo, ozzyFurMat, ozzy, 0.20, 1.32, 0.06);
+  ozzyEarR.rotation.z = -0.35;
+  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), ozzy, -0.13, 1.08, 0.40);
+  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), ozzy, 0.13, 1.08, 0.40);
+  const ozzyNose = mesh(new THREE.ConeGeometry(0.05, 0.07, 8), M(0xe06a7a, { roughness: .6 }), ozzy, 0, 0.99, 0.43);
+  ozzyNose.rotation.x = Math.PI / 2;
+  sphere(0.11, 10, 8, ozzyCreamMat, ozzy, -0.16, 0.12, 0.30);
+  sphere(0.11, 10, 8, ozzyCreamMat, ozzy, 0.16, 0.12, 0.30);
+  const ozzyTailPivot = new THREE.Group();
+  ozzyTailPivot.position.set(0, 0.28, -0.42);
+  ozzy.add(ozzyTailPivot);
+  const ozzyTailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.05, 0.10, -0.35),
+    new THREE.Vector3(-0.12, 0.42, -0.55),
+    new THREE.Vector3(-0.30, 0.72, -0.45)
+  ]);
+  mesh(new THREE.TubeGeometry(ozzyTailCurve, 20, 0.085, 8, false), ozzyFurMat, ozzyTailPivot, 0, 0, 0);
+  shadowed(ozzy);
+
+  const OZZY_HOME = new THREE.Vector3(7.0, 0, -0.8);   // where he usually naps inside the fenced area
+  let ozzyState = 'idle';            // 'idle' (resting) or 'walk' (heading to a chosen spot)
+  let ozzyTimer = 1.2 + rand() * 1.8;     // time until he decides to move again
+  const ozzyTarget = new THREE.Vector3(OZZY_HOME.x, 0, OZZY_HOME.z);
+  let ozzyWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
+  let ozzyFreed = false;                        // true once every fence segment is destroyed — he wanders freely now
+  let ozzyOnHead = null;                       // { t, dur, fromX, fromZ, heartTimer } while he rides on her head (null otherwise)
+
+  const ozzyCollider = { x: OZZY_HOME.x, z: OZZY_HOME.z, r: 0.55, followOzzy: true };   // you can walk up to him but not through
+  colliders.push(ozzyCollider);
+
+  function ozzyObstacles() {
+    return [...houseWalls, ...aliveFenceSegments()];
+  }
+
+  function ozzyPathClear(a, b) {
+    for (let i = 1; i <= 8; i++) {                       // skip t=0 — the start point is allowed to be close by
+      const t = i / 8;
+      const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+      for (const o of ozzyObstacles()) {
+        if (o.ax !== undefined) {                       // wall / fence segment — same circle-vs-segment test as the girl
+          const hit = collideSegment(x, z, o, 0.30);
+          if (hit) return false;
+        } else {
+          if (Math.hypot(x - o.x, z - o.z) < o.r + 0.30) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function pickOzzyTarget() {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      let tx, tz;
+      if (ozzyFreed) {                                     // free — wander the whole island like a normal cat
+        const a = rand() * TAU, r = 1.2 + rand() * 11.5;
+        tx = OZZY_HOME.x + Math.cos(a) * r; tz = OZZY_HOME.z + Math.sin(a) * r;
+        if (Math.hypot(tx, tz) > 14.2) continue;           // stay on the island
+      } else {                                             // locked — only pick spots inside the fenced area
+        tx = FENCE_MIN_X + 0.35 + rand() * (FENCE_MAX_X - FENCE_MIN_X - 0.7);
+        tz = FENCE_MIN_Z + 0.35 + rand() * (FENCE_MAX_Z - FENCE_MIN_Z - 0.7);
+        // keep him out of the house footprint — reject targets inside it
+        if (tx > HOUSE_X - 2.1 && tx < HOUSE_X + 2.1 && tz > HOUSE_Z - 1.8 && tz < HOUSE_Z + 1.8) continue;
+      }
+      const cand = new THREE.Vector3(tx, 0, tz);
+      if (ozzyPathClear(ozzy.position, cand)) return cand;   // straight line must not clip obstacles
+    }
+    return null;                                       // nowhere sensible — stay put and try again later
+  }
+
+  function updateOzzy(dt, t) {
+    if (ozzyOnHead) {
+      // riding on her head — follow exactly with a little bob and bubble hearts randomly
+      ozzyOnHead.t += dt;
+      const k = Math.min(1, ozzyOnHead.t / 0.45);                       // hop-on arc duration
+      if (k < 1) {
+        ozzy.position.x = lerp(ozzyOnHead.fromX, girlPos.x, k);
+        ozzy.position.z = lerp(ozzyOnHead.fromZ, girlPos.z, k);
+        ozzy.position.y = lerp(ozzyOnHead.fromY || 0, 1.98, k) + Math.sin(k * Math.PI) * 0.9;   // little leap onto her head
+      } else {
+        ozzy.position.x = girlPos.x + Math.sin(t * 3.2) * 0.05;
+        ozzy.position.z = girlPos.z + Math.cos(t * 2.7) * 0.05;
+        ozzy.position.y = girlPos.y + 1.95 + Math.abs(Math.sin(t * 5)) * 0.06;
+      }
+      ozzy.rotation.y = girl.rotation.y;                       // faces the same way she does
+      ozzyTailPivot.rotation.y = Math.sin(t * 4.5) * 0.35;     // happy tail wag while riding
+      // hearts bubble up randomly while he rides on her head
+      ozzyOnHead.heartTimer -= dt;
+      if (ozzyOnHead.heartTimer <= 0) {
+        spawnHeart(ozzy.position.x + (rand() - 0.5) * 0.7, girlPos.y + 2.15, ozzy.position.z + (rand() - 0.5) * 0.7);
+        ozzyOnHead.heartTimer = 0.22 + rand() * 0.30;
+      }
+      if (ozzyOnHead.t >= ozzyOnHead.dur) {                       // time's up — hop back down near her and resume wandering
+        const offX = girlPos.x + 1.2, offZ = girlPos.z + 0.8;
+        const rr = Math.hypot(offX, offZ); let fx = offX, fz = offZ;
+        if (rr > 14.0) { const s = 14.0 / rr; fx *= s; fz *= s; }
+        ozzy.position.set(fx, 0, fz);
+        ozzyOnHead = null;
+        ozzyState = 'idle'; ozzyTimer = 1.2 + rand() * 1.8;
+        ozzyCollider.r = 0.55;                       // back to normal — you can walk up to him again
+      } else {
+        ozzyCollider.x = ozzy.position.x; ozzyCollider.z = ozzy.position.z; ozzyCollider.r = 0;   // skip the girl collision while he rides on her head
+      }
+      return;                                       // skip the normal wander logic while he rides on her head
+    }
+    if (ozzyState === 'idle' || ozzyState === 'rest') {
+      ozzyTimer -= dt;
+      if (ozzyTimer <= 0) {
+        const target = pickOzzyTarget();
+        if (target) { ozzyTarget.copy(target); ozzyState = 'walk'; }
+        else ozzyTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
+      }
+    } else {                                               // 'walk' — head to the chosen spot
+      const dx = ozzyTarget.x - ozzy.position.x, dz = ozzyTarget.z - ozzy.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.12) {                                        // arrived — settle down and rest for a while
+        ozzyState = 'rest';
+        ozzyTimer = 1.5 + rand() * 2.5;
+      } else {
+        const moveStep = Math.min(d, 2.6 * dt);                     // slow wander speed — same as the little chicken
+        ozzy.position.x += (dx / d) * moveStep;
+        ozzy.position.z += (dz / d) * moveStep;
+        pushCatOut(ozzy, true);                       // keep him out of walls / fences / obstacles — same as the little chicken
+        const rr = Math.hypot(ozzy.position.x, ozzy.position.z);   // keep him on the island
+        if (rr > 14.0) { const s = 14.0 / rr; ozzy.position.x *= s; ozzy.position.z *= s; }
+        ozzy.rotation.y = damp(ozzy.rotation.y, Math.atan2(dx, dz), 8, dt);
+        ozzyWalkPhase += dt * 2.6;                       // accumulate a walk cycle so the bob stays in sync with movement
+      }
+    }
+    const walking = ozzyState === 'walk';
+    const asleep = ozzyState === 'rest';
+    ozzyTailPivot.rotation.y = Math.sin(t * (asleep ? 1.2 : walking ? 4.5 : 2.6)) * (asleep ? 0.18 : 0.35);
+    const targetY = asleep ? -0.055 : walking ? Math.abs(Math.sin(ozzyWalkPhase)) * 0.07 : 0;
+    ozzy.position.y = damp(ozzy.position.y, targetY, 8, dt);
+    // keep the collision circle glued to him so you can still walk up to him
+    ozzyCollider.x = ozzy.position.x;
+    ozzyCollider.z = ozzy.position.z;
+  }
+
+  function destroyFenceSegment(seg) {
+    if (!seg.alive) return;
+    seg.alive = false;
+    seg.group.visible = false;                       // the segment is gone — no more collision, no more mesh
+    if (fenceSegments.every(s => !s.alive) && !ozzyFreed) {
+      ozzyFreed = true;
+      showMessage('Ozzy is free now!', 3600, true);   // double size + a few flashes so it really stands out
+    }
   }
 
   // ---------------- input / camera state ----------------
@@ -923,11 +1384,13 @@
   let walkedDistance = 0;             // total metres walked since the last reset
   let hudHidden = true;                 // game starts without the help card — press H to bring it back
   const cardEl = document.querySelector('.card');
-  function hideHud(silent) {
+  // apple boost bar on top of the screen — shows remaining seconds out of 30 (hidden when empty)
+  const boostBarEl = document.getElementById('boostBar');
+  const boostFillEl = document.getElementById('boostFill');
+  function hideHud() {
     if (hudHidden || !cardEl) return;
     hudHidden = true;
     cardEl.classList.add('hidden');
-    if (!silent) showMessage('Help hidden — press H to bring it back!', 3200);
   }
   function toggleHud() {
     if (!cardEl) return;
@@ -938,6 +1401,7 @@
   // ----- interaction state: walking / inside the house / riding in the car -----
   let insideHouse = false;                       // she is currently inside the little house
   let hasKey = false;                             // she found the little golden key inside the house (needed to hop into the car)
+  let houseUnlocked = false;                      // true once five eggs are in the basket — the door swings open and she can enter
   let carMode = false;                            // she is currently riding in the car
   let enterAnim = null;                           // walking into the house (null when not animating)
   let exitAnim = null;                            // walking out of the house again
@@ -969,7 +1433,7 @@
     if (carMode) return;
     carMode = true; driving = false;
     carState.speed = 0;                 // start from a standstill every time she hops in
-    showMessage('Hopping into the little red cabriolet! Use WASD / joystick to drive — press E again to get out.', 3600);
+    showMessage('Hopping into the little red cabriolet!', 2600);
   }
   function hopOutOfCar() {
     if (!carMode) return;
@@ -977,32 +1441,80 @@
     // put her back on the ground next to the car so she can walk away again
     const side = Math.cos(carState.heading) * 1.6, front = -Math.sin(carState.heading) * 1.6;
     girlPos.set(carState.x + side, 0, carState.z + front);
-    showMessage('Back on foot! Press E near the door to go inside or press E again to hop back in.', 3600);
+    showMessage('Back on foot!', 2200);
   }
 
   // ----- house interaction: enter / exit through the open doorway -----
   function tryInteract() {
     if (insideHouse || carMode) return;                       // handled by their own handlers below
-    // first — a nearby apple? eat it and show the "Nom" balloons
+    // first — a nearby egg lying on the ground? pick it up and carry it to the basket
+    let bestEgg = null, bestDEgg = Infinity;
+    for (const e of eggs) {
+      const dE = Math.hypot(girlPos.x - e.group.position.x, girlPos.z - e.group.position.z);
+      if (dE < 1.5 && dE < bestDEgg) { bestEgg = e; bestDEgg = dE; }
+    }
+    if (bestEgg) {
+      const idx = eggs.indexOf(bestEgg);
+      if (idx >= 0) eggs.splice(idx, 1);
+      world.remove(bestEgg.group);
+      eggsInHand++;
+      showMessage(`You picked up an egg! (${eggsInHand} in hand)`, 2200);
+      return;
+    }
+    // then — a nearby apple? eat it and show the "Nom" balloons
     let bestApple = null, bestD = Infinity;
     for (const a of apples) {
       const d = Math.hypot(girlPos.x - a.group.position.x, girlPos.z - a.group.position.z);
       if (d < 1.5 && d < bestD) { bestApple = a; bestD = d; }
     }
     if (bestApple) { eatApple(bestApple); return; }
+    // then — carrying eggs and near the basket? put one in (five → it lowers and opens the door)
+    const dBasket = Math.hypot(girlPos.x - BASKET_X, girlPos.z - BASKET_Z);
+    if (eggsInHand > 0 && !basketFull && dBasket < 1.7) {
+      eggsInHand--;
+      eggsInBasket++;
+      basketEggs[Math.min(eggsInBasket - 1, 4)].visible = true;   // one more egg appears inside the bowl
+      updateLeveler();                        // gauge fills as eggs go in (0..5 → height)
+      if (eggsInBasket >= 5) {
+        basketFull = true;
+        houseUnlocked = true;
+        basketAnim = { t: 0, dur: 2.2 };                       // the basket slides down on its ropes…
+        showMessage('The basket is full — the little wooden door swings open!', 3000);
+      } else {
+        showMessage(`You put an egg into the basket! (${eggsInBasket}/5)`, 2200);
+      }
+      return;
+    }
+    // then — a nearby mailbox that has not dropped its letters yet? drop three little clue-letters nearby
+    const dMailbox = Math.hypot(girlPos.x - MAILBOX_X, girlPos.z - MAILBOX_Z);
+    if (dMailbox < 1.7 && !hintLettersSpawned) { spawnHintLetters(); return; }
     const dDoor = Math.hypot(girlPos.x - DOOR_X, girlPos.z - DOOR_Z);
     const dCar = Math.hypot(girlPos.x - carState.x, girlPos.z - carState.z);
-    if (dDoor < 2.4 && dDoor <= dCar + 0.5) { startEnterAnimation(); return; }   // near the door → go inside
+    if (dDoor < 2.4 && dDoor <= dCar + 0.5) {                                     // near the door → go inside
+      if (!houseUnlocked) return;                           // locked — no hint shown, just nothing happens
+      startEnterAnimation(); return;
+    }
     if (dCar < 3.0) {                                        // near the car → hop in and ride around
-      if (!hasKey) { showMessage('You need a key!', 2600); return; }
+      if (!hasKey) { showMessage('Find the key', 2400); return; }   // locked — point her at the house where it lies
       hopIntoCar(); return;
     }
+    const dOzzy = Math.hypot(girlPos.x - ozzy.position.x, girlPos.z - ozzy.position.z);
+    if (dOzzy < 2.6) {                                       // near Ozzy → pet him (only once the fence is destroyed and he is free)
+      if (!ozzyFreed) return;                                // locked in the fence — no hint, just nothing happens
+      ozzyOnHead = { t: 0, dur: 5.0, fromX: ozzy.position.x, fromZ: ozzy.position.z, fromY: ozzy.position.y, heartTimer: 0.05 };   // he leaps onto her head and bubbles hearts
+      showMessage('Purr… the little grey cat is very happy!', 2600);
+      return;
+    }
     const dCat = Math.hypot(girlPos.x - cat.position.x, girlPos.z - cat.position.z);
-    if (dCat < 2.6) { showMessage('Purr… the little cat is very happy! 🐱', 2600); petTimer = 1.4; spawnHeart(); }   // a heart balloon floats up from the cat
-    else showMessage('Find a cat...', 2400);   // pressed E with nothing nearby — point her at the cat
+    if (dCat < 2.6) {                                       // near the chicken → pet it (every catch drops an egg)
+      petCount++;
+      showMessage(petCount === 3 ? 'Chirp… the little chicken is very happy! It no longer runs away!' : 'Chirp… the little chicken is very happy! 🐔', 2600);
+      petTimer = 1.4; spawnHeart();
+      spawnEggNearChicken();                     // every catch drops an egg (unless the basket is already full)
+    } else showMessage('Catch the chicken...', 2400);   // pressed Shift with nothing nearby — point her at the chicken
   }
 
-  // ----- single entry point for the E key / Interact button (works in every state) -----
+  // ----- single entry point for the Shift key / interact button (works in every state) -----
   function handleInteractKey() {
     markActive();
     if (enterAnim || exitAnim) return;                       // mid-walk to/from the house — ignore
@@ -1013,7 +1525,7 @@
         if (Math.hypot(girlPos.x - keyPos.x, girlPos.z - keyPos.z) < 1.15) {
           hasKey = true;
           house.remove(keyGroup);                             // the key is gone — she carries it now
-          showMessage('You found the little golden key! Now you can hop into the car.', 3200);
+          showMessage('You found the key.', 2600);
           return;
         }
       }
@@ -1039,7 +1551,7 @@
     markActive();                                       // any key press counts as activity (resets the auto-rotation timer)
     if (e.code === 'Space') { jump(); e.preventDefault(); }
     if (e.code === 'KeyR') resetView();
-    if (e.code === 'KeyE') handleInteractKey();
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) handleInteractKey();   // Shift is the interact key — ignore auto-repeat so it does not spam messages
     if (e.code === 'KeyH') toggleHud();
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -1105,7 +1617,7 @@
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObjects([house, tree, car, cat, girl, ...bees.map(b => b.group)], true);
+    const hits = raycaster.intersectObjects([house, tree, car, cat, ozzy, girl, ...bees.map(b => b.group)], true);
     if (hits.length) {
       let o = hits[0].object;
       while (o && !o.userData.label) o = o.parent;
@@ -1117,7 +1629,6 @@
   const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   if (isTouchDevice) document.body.classList.add('touch');
 
-  let runToggle = false;                       // Run toggle button state — also drives the walk speed
   const joyVec = { x: 0, y: 0 };               // normalized stick deflection in [-1, 1] (y positive down, screen coords)
   let joyActive = false;
 
@@ -1167,10 +1678,6 @@
 
   bindTouchButton('btnJump', () => jump());
   bindTouchButton('btnInteract', () => handleInteractKey());
-  bindTouchButton('btnRun', () => {
-    runToggle = !runToggle;
-    const el = document.getElementById('btnRun'); if (el) el.classList.toggle('on', runToggle);
-  });
   bindTouchButton('btnHelp', () => toggleHud());
 
   // touching anywhere on the phone screen dismisses the help card (silently — no message spam)
@@ -1226,6 +1733,7 @@
     if (idx >= 0) apples.splice(idx, 1);
     world.remove(apple.group);
     queueNomBalloons();                                     // three "Nom" balloons pop up quickly
+    boostTime = Math.min(30, boostTime + 5);                   // each apple gives 5s of moving speed (capped at 30s total)
     showMessage('You eat the apple — yum!', 1800);
   }
 
@@ -1316,8 +1824,28 @@
     if (!keyGroup.parent) house.add(keyGroup);
     // put the little red cabriolet back where it was parked by the path
     carState.x = -1.9; carState.z = 7.4; carState.heading = Math.PI * 0.22; carState.speed = 0;
-    runToggle = false;
-    const btnRunEl = document.getElementById('btnRun'); if (btnRunEl) btnRunEl.classList.remove('on');
+    houseUnlocked = false;                               // the basket is empty again — the house is locked once more
+    petCount = 0; eggsInHand = 0; boostTime = 0;      // back to square one — no apples eaten yet, chicken runs from you again
+    for (const e of eggs) world.remove(e.group);   // the little eggs are gone too
+    eggs.length = 0;
+    eggsInBasket = 0; basketFull = false; basketAnim = null; doorAnim = null;
+    for (const be of basketEggs) be.visible = false;                       // no eggs inside the bowl anymore
+    basketGroup.position.y = BASKET_HANG_Y; updateRopes();              // back up on its ropes
+    doorGroup.rotation.y = 0;                                            // the wooden door is shut again
+    for (const l of hintLetters) world.remove(l.group);   // the clue-letters are gone too
+    hintLetters.length = 0; hintLettersSpawned = false;
+    updateLeveler();                        // gauge back to empty — no eggs in the basket yet
+    mailbox.userData.label = 'A little mailbox';
+    for (const s of fenceSegments) { s.alive = true; s.group.visible = true; }   // the fence is back up — Ozzy locked in again
+    ozzyFreed = false;                                      // he is not free yet
+    ozzyOnHead = null; catHop = null; cat.position.y = 0; petTimer = 0;   // no ride on her head and no mid-hop arc left over from the last run
+    catState = 'idle'; catTimer = 1.2 + rand() * 1.8;     // the chicken naps by the doorstep again
+    catTarget.set(catHome.x, 0, catHome.z);
+    cat.position.set(catHome.x, 0, catHome.z);
+    ozzyState = 'idle'; ozzyTimer = 1.2 + rand() * 1.8;     // he naps by the house again
+    ozzyTarget.set(OZZY_HOME.x, 0, OZZY_HOME.z);
+    ozzy.position.set(OZZY_HOME.x, 0, OZZY_HOME.z);
+    ozzyCollider.x = OZZY_HOME.x; ozzyCollider.z = OZZY_HOME.z; ozzyCollider.r = 0.55;
     joyActive = false; joyVec.x = 0; joyVec.y = 0;                       // clear any held stick deflection
     const joyKnobEl = document.getElementById('joyKnob'); if (joyKnobEl) joyKnobEl.style.transform = 'translate(0px, 0px)';
     walkedDistance = 0; hudHidden = true; if (cardEl) cardEl.classList.add('hidden');   // stays hidden like at the start — press H to bring it back
@@ -1332,43 +1860,90 @@
   // ---------------- HUD message helper ----------------
   const msgEl = document.getElementById('message');
   let msgTimer = null;
-  function showMessage(text, ms) {
+  function showMessage(text, ms, bigFlash) {
     if (!msgEl) return;
     msgEl.textContent = text;
     msgEl.classList.add('show');
+    if (bigFlash) msgEl.classList.add('big-flash'); else msgEl.classList.remove('big-flash');
     clearTimeout(msgTimer);
-    msgTimer = setTimeout(() => msgEl.classList.remove('show'), ms || 2200);
+    msgTimer = setTimeout(() => { msgEl.classList.remove('show'); msgEl.classList.remove('big-flash'); }, ms || 2200);
   }
 
   // ---------------- animation loop ----------------
   const clock = new THREE.Clock();
   let petTimer = 0;
-  let edgeWarned = false;
+  let catHop = null;                       // mid-hop arc state (null when not hopping) — the rim jump over/past the girl
 
   function update(dt, t) {
     nowSec = t;                                       // keep the activity clock fresh for event handlers
 
-    // ----- cat wanders around from time to time (before collision checks use its position) -----
-    if (catState === 'idle') {
+    // ----- apple boost countdown — each eaten apple adds 5s of moving speed (capped at 30s total) -----
+    if (boostTime > 0) boostTime = Math.max(0, boostTime - dt);
+
+    // ----- the chicken runs from you until it has been petted three times — apple boost is needed to catch it -----
+    let catFleeing = false;                       // declared here so the animation section below can see it
+    if (catHop) {
+      // mid-hop — arc over/past the girl instead of clamping at the rim
+      catFleeing = true;
+      catHop.t += dt / catHop.dur;
+      const k = Math.min(1, catHop.t);
+      cat.position.x = lerp(catHop.fromX, catHop.toX, k);
+      cat.position.z = lerp(catHop.fromZ, catHop.toZ, k);
+      cat.position.y = Math.sin(k * Math.PI) * 1.6;                       // little arc over the grass
+      const dxh = catHop.toX - catHop.fromX, dzh = catHop.toZ - catHop.fromZ;
+      if (Math.hypot(dxh, dzh) > 0.01) cat.rotation.y = damp(cat.rotation.y, Math.atan2(dxh, dzh), 10, dt);
+      if (k >= 1) { catHop = null; cat.position.y = 0; }
+    } else if (petCount < 3) {
+      const fdx = cat.position.x - girlPos.x, fdz = cat.position.z - girlPos.z;
+      const fd = Math.hypot(fdx, fdz);
+      if (fd < 4.0 && fd > 1e-6) {                       // too close — run away faster than you can walk
+        catFleeing = true;
+        const rrNow = Math.hypot(cat.position.x, cat.position.z);
+        if (rrNow > 13.2) {                              // backed against the rim — leap over/past the girl instead of clamping at the edge
+          const dirX = -fdx / fd, dirZ = -fdz / fd;      // toward the girl (and past her into the island interior)
+          let toX = girlPos.x + dirX * 1.9, toZ = girlPos.z + dirZ * 1.9;
+          const rrT = Math.hypot(toX, toZ); if (rrT > 14.0) { const s = 14.0 / rrT; toX *= s; toZ *= s; }
+          catHop = { t: 0, dur: 0.55, fromX: cat.position.x, fromZ: cat.position.z, toX: toX, toZ: toZ };
+        } else {
+          // normal flee movement — collision-aware so it slides around walls/fences instead of walking through them
+          cat.position.x += (fdx / fd) * 7.2 * dt;
+          cat.position.z += (fdz / fd) * 7.2 * dt;
+          pushCatOut(cat, false);
+          const rr = Math.hypot(cat.position.x, cat.position.z);   // keep it on the island
+          if (rr > 14.0) { const s = 14.0 / rr; cat.position.x *= s; cat.position.z *= s; }
+          cat.rotation.y = damp(cat.rotation.y, Math.atan2(fdx, fdz), 8, dt);
+        }
+      }
+    }
+
+    // ----- chicken wanders around from time to time (before collision checks use its position) -----
+    if (!catFleeing && catState === 'idle') {
       catTimer -= dt;
       if (catTimer <= 0) {
         const target = pickCatTarget();
         if (target) { catTarget.copy(target); catState = 'walk'; }
         else catTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
       }
-    } else if (catState === 'walk') {
+    } else if (!catFleeing && catState === 'walk') {
       const dx = catTarget.x - cat.position.x, dz = catTarget.z - cat.position.z;
       const d = Math.hypot(dx, dz);
-      if (d < 0.12) {                                        // arrived — settle down and rest for a while
+      // before being caught — if she is close by (or the target leads her into range), abort and wait instead of walking toward/through her
+      if (petCount < 3 && Math.hypot(cat.position.x - girlPos.x, cat.position.z - girlPos.z) < 4.5) {
+        catState = 'idle';
+        catTimer = 0.8 + rand() * 1.2;                       // wait a moment, then pick a fresh target away from her
+      } else if (d < 0.12) {                                        // arrived — settle down and rest for a while
         catState = 'rest';
         catTimer = 1.5 + rand() * 2.5;
       } else {
         const moveStep = Math.min(d, 2.6 * dt);                     // slow wander speed
         cat.position.x += (dx / d) * moveStep;
         cat.position.z += (dz / d) * moveStep;
+        pushCatOut(cat, false);                       // keep him out of walls / fences / obstacles — same as the flee movement
+        const rr = Math.hypot(cat.position.x, cat.position.z);   // keep it on the island
+        if (rr > 14.0) { const s = 14.0 / rr; cat.position.x *= s; cat.position.z *= s; }
         cat.rotation.y = damp(cat.rotation.y, Math.atan2(dx, dz), 8, dt);
       }
-    } else {                                               // 'rest' — lie down and drift off to sleep
+    } else if (!catFleeing && catState === 'rest') {         // 'rest' — lie down and drift off to sleep
       catTimer -= dt;
       if (catTimer <= 0) {
         const target = pickCatTarget();
@@ -1400,8 +1975,8 @@
       girlPos.x = wx; girlPos.z = wz;
       animating = true;
       if (t01 >= 1) {
-        if (enterAnim) { insideHouse = true; enterAnim = null; showMessage('You are now inside the little house! Press E to go back outside.', 3200); }
-        else { insideHouse = false; exitAnim = null; showMessage('Back outside! Press E near the door to go in again or press E near the car to hop in.', 3600); }
+        if (enterAnim) { insideHouse = true; enterAnim = null; showMessage('You are now inside the little house!', 2600); }
+        else { insideHouse = false; exitAnim = null; showMessage('Back outside!', 2200); }
       }
     }
 
@@ -1427,7 +2002,7 @@
     let speed = 0;
     if (len > 0) {
       ix /= len; iz /= len;
-      speed = (keys['ShiftLeft'] || keys['ShiftRight'] || runToggle) ? 5.6 : 3.2;
+      speed = boostTime > 0 ? 8.4 : 5.6;   // always runs — apples give a temporary burst of speed
       lastInputTime = t;
     }
 
@@ -1440,8 +2015,7 @@
       if (keys['KeyD'] || keys['ArrowRight']) turn -= 1;
       if (joyActive && Math.hypot(joyVec.x, joyVec.y) > 0.18) { drive += -joyVec.y; turn += -joyVec.x; }
       drive = clamp(drive, -1, 1); turn = clamp(turn, -1, 1);
-      const boost = (keys['ShiftLeft'] || keys['ShiftRight'] || runToggle) ? 1.35 : 1;   // Shift / Run toggle — drive faster
-      const targetSpeed = (drive >= 0 ? drive * 6.2 : drive * 3.4) * boost;   // reverse is slower than forward
+      const targetSpeed = (drive >= 0 ? drive * 6.2 : drive * 3.4);            // reverse is slower than forward — always full speed
       carState.speed = damp(carState.speed, targetSpeed, 3.5, dt);
       const turnFactor = clamp(Math.abs(carState.speed) / 3, 0.35, 1) * (carState.speed < -0.2 ? -1 : 1);   // steering flips in reverse
       carState.heading += turn * 1.9 * dt * turnFactor;
@@ -1453,7 +2027,7 @@
       // push the car out of the tree trunk and house walls (same segment test as the girl, bigger radius for its body)
       const carR = 1.15;
       for (const c of colliders) {
-        if (c === catCollider || c === carCollider) continue;   // don't push against the moving cat or itself
+        if (c === catCollider || c === carCollider || c === ozzyCollider) continue;   // don't push against the pets or itself
         const dx = carState.x - c.x, dz = carState.z - c.z;
         const d = Math.hypot(dx, dz);
         if (d < c.r + carR && d > 1e-6) {
@@ -1465,6 +2039,11 @@
       for (const w of houseWalls) {
         const hit = collideSegment(carState.x, carState.z, w, carR);
         if (hit) { carState.x = hit[0]; carState.z = hit[1]; }
+      }
+      // drive through the fence — every segment hit is destroyed (and Ozzy is free once they are all gone)
+      for (const s of aliveFenceSegments()) {
+        const hit = collideSegment(carState.x, carState.z, s, carR + 0.15);
+        if (hit) destroyFenceSegment(s);
       }
       // she rides in the middle of the cabriolet, facing where it points — no jumping while seated
       girlPos.set(carState.x, 0, carState.z);
@@ -1499,6 +2078,11 @@
       }
       const hitDoor = collideSegment(px, pz, doorBarrier, 0.42);
       if (hitDoor) { px = hitDoor[0]; pz = hitDoor[1]; }
+      // fence segments block her too — but only while they are still standing (the car can destroy them)
+      for (const s of aliveFenceSegments()) {
+        const hit = collideSegment(px, pz, s, 0.42);
+        if (hit) { px = hit[0]; pz = hit[1]; }
+      }
     }
     girlPos.x = px;
     girlPos.z = pz;
@@ -1515,8 +2099,7 @@
     if (rr > 14.6) {
       const s = 14.6 / rr;
       girlPos.x *= s; girlPos.z *= s;
-      if (!edgeWarned) { showMessage('The little planet ends here — turn around and explore the rest!', 2600); edgeWarned = true; }
-    } else if (rr < 13.5) edgeWarned = false;
+    }
 
     // ----- jumping / gravity -----
     if (!grounded) {
@@ -1542,11 +2125,14 @@
     headGroup.rotation.x = -Math.sin(walkPhase * 0.5) * 0.03 * movingAmount;
 
     // ----- cat tail wag + happy hop when petted + sleepy pose while resting -----
-    const asleep = catState === 'rest';
-    const walking = catState === 'walk';
+    const asleep = catState === 'rest' && !catFleeing;
+    const walking = catState === 'walk' || catFleeing;
     if (walking) catWalkPhase += dt * 2.6;                       // accumulate a walk cycle so the bob stays in sync with movement
     tailPivot.rotation.y = Math.sin(t * (asleep ? 1.2 : walking ? 4.5 : 2.6)) * (asleep ? 0.18 : 0.35);
-    if (petTimer > 0) {
+    if (catHop) {
+      // mid-hop — the arc owns cat.position.y, don't fight it with the damp or the pet hop
+      tailPivot.rotation.z = damp(tailPivot.rotation.z, 0, 6, dt);
+    } else if (petTimer > 0) {
       petTimer -= dt;
       const k = Math.max(0, petTimer / 1.4);
       cat.position.y = Math.abs(Math.sin(t * 9)) * 0.22 * k;
@@ -1558,7 +2144,7 @@
       cat.position.y = damp(cat.position.y, targetY, 8, dt);
       tailPivot.rotation.z = damp(tailPivot.rotation.z, 0, 6, dt);
     }
-    // little "Zzz" letters drift up from the cat while it is asleep
+    // little "Zzz" letters drift up from the chicken while it is asleep
     for (let i = 0; i < zzzSprites.length; i++) {
       const sp = zzzSprites[i];
       if (asleep) {
@@ -1600,6 +2186,36 @@
     updateHearts(dt);
     updateApples(dt);
     updateNomBalloons(dt);
+
+    // ----- basket lowers on its ropes once it is full, then the wooden door swings open -----
+    if (basketAnim) {
+      basketAnim.t += dt / basketAnim.dur;
+      const k = Math.min(1, basketAnim.t);
+      const eased = k * k * (3 - 2 * k);                       // smoothstep — gentle slide down
+      basketGroup.position.y = BASKET_HANG_Y + (BASKET_LOW_Y - BASKET_HANG_Y) * eased;
+      if (k >= 1) { basketAnim = null; doorAnim = { t: 0, dur: 1.6 }; }   // then the door swings open
+    } else if (doorAnim) {
+      doorAnim.t += dt / doorAnim.dur;
+      const k = Math.min(1, doorAnim.t);
+      doorGroup.rotation.y = -2.05 * easeOutCubic(k);           // swings open toward the path side
+      if (k >= 1) doorAnim = null;
+    }
+    updateRopes();                       // keep the ropes glued to the pole and the rim every frame
+
+    // ----- Ozzy wanders inside the fenced area (or freely once he is free) -----
+    updateOzzy(dt, t);
+
+    // ----- little clue-letters lying on the ground bob and spin gently so they catch your eye -----
+    for (const l of hintLetters) {
+      l.group.position.y = 0.12 + Math.sin(t * 2.4) * 0.05;
+      l.group.rotation.y = t * 1.6;
+    }
+
+    // ----- apple boost bar on top of the screen — shows remaining seconds out of 30 -----
+    if (boostBarEl && boostFillEl) {
+      boostFillEl.style.width = (clamp(boostTime / 30, 0, 1) * 100) + '%';
+      boostBarEl.classList.toggle('show', boostTime > 0);
+    }
 
     // keep the little red cabriolet mesh glued to its logical position (it moves when she drives it)
     car.position.set(carState.x, 0, carState.z);

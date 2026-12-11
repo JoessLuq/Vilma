@@ -1,7 +1,7 @@
 {
-  "name": "Planet V — A tiny world to explore",
-  "short_name": "Planet V",
-  "description": "A tiny storybook world you can walk around in. Pet the cat, find the golden key and hop into the little red cabriolet.",
+  "name": "Vilma — A tiny world to explore",
+  "short_name": "Vilma",
+  "description": "A tiny storybook world you can walk around in. Catch the little chicken, fill its basket with eggs, find the golden key and hop into the little red cabriolet.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

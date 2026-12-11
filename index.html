@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Planet V — A tiny world to explore</title>
-  <meta name="description" content="Planet V — a tiny storybook world you can walk around in. Pet the cat, find the golden key and hop into the little red cabriolet." />
+  <title>Vilma — A tiny world to explore</title>
+  <meta name="description" content="Vilma — a tiny storybook world you can walk around in. Catch the little chicken, fill its basket with eggs, find the golden key and hop into the little red cabriolet." />
   <meta name="theme-color" content="#4a90d9" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -32,6 +32,9 @@
     .card h1 { margin: 0 0 6px; font-size: 20px; letter-spacing: .3px; color: #e23b57; }
     .card p.sub { margin: 0 0 10px; font-size: 12.5px; line-height: 1.45; color: #4a5a6d; }
     .keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; font-size: 11.5px; align-items: center; }
+    #boostBar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); width: min(46vw, 340px); height: 7px; border-radius: 999px; background: rgba(30,42,60,.35); overflow: hidden; opacity: 0; transition: opacity .3s ease; z-index: 10; pointer-events: none; }
+    #boostBar.show { opacity: 1; }
+    #boostFill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #ffb347, #ff7a3d); transition: width .15s linear; }
     kbd {
       background: #fff; border: 1px solid #d7dee8; border-bottom-width: 2px; border-radius: 6px;
       padding: 1px 6px; font-family: inherit; font-size: 10.5px; color: #33415a; white-space: nowrap; text-align: center;
@@ -45,6 +48,9 @@
       pointer-events: none; max-width: min(90vw, 520px); text-align: center; box-shadow: 0 8px 24px rgba(20, 30, 50, .3);
     }
     #message.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    /* double size + a few flashes — used for the "Ozzy is free now!" announcement */
+    #message.big-flash { font-size: 28px; font-weight: 800; letter-spacing: .5px; animation: msgFlash 0.55s ease-in-out 3; }
+    @keyframes msgFlash { 0%,100% { opacity: 1; transform: translateX(-50%) scale(1); } 50% { opacity: .35; transform: translateX(-50%) scale(.92); } }
 
     #badge {
       position: fixed; right: 18px; bottom: 16px; z-index: 10; font-size: 11px; color: rgba(255,255,255,.92);
@@ -61,7 +67,6 @@
     .touch-btn { width: 60px; height: 60px; border-radius: 50%; border: none; background: rgba(255,255,255,0.88); color: #2c3a4d; font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: .3px; box-shadow: 0 6px 16px rgba(30,42,60,.35); touch-action: manipulation; -webkit-tap-highlight-color: transparent; cursor: pointer; }
     .touch-btn--primary { background: #e23b57; color: #fff; }
     .touch-btn--small { width: 46px; height: 46px; font-size: 18px; opacity: .92; }
-    #btnRun.on { background: #2c3a4d; color: #fff; box-shadow: 0 6px 16px rgba(30,42,60,.45), inset 0 0 0 3px #ffd23f; }
     @media (max-width: 480px) { .touch-btn { width: 54px; height: 54px; font-size: 12px; } #joyBase { left: 14px; bottom: 18px; width: 112px; height: 112px; } }
     /* on touchscreens the message pill sits above the joystick / buttons instead of at the very bottom */
     body.touch #message { bottom: 158px; font-size: 13px; padding: 10px 18px; }
@@ -69,6 +74,8 @@
     /* touch hint line inside the help card — only shown on touchscreens */
     .hint-touch { display: none; margin-top: 8px; font-size: 11.5px; color: #4a5a6d; line-height: 1.45; }
     body.touch .hint-touch { display: block; }
+    /* on touchscreens the help card shows only the short joystick hint — no desktop key grid */
+    body.touch .keys { display: none; }
     @media (max-width: 640px) { .card { max-width: 230px; padding: 10px 12px; } .card h1 { font-size: 16px; } #badge { display: none; } }
   </style>
 </head>
@@ -76,18 +83,19 @@
   <div id="scene"></div>
 
   <div class="card hidden">
-    <h1>Planet V</h1>
+    <h1>Vilma</h1>
     <p class="sub">A tiny world to explore</p>
     <div class="keys">
-      <kbd>Shift</kbd><span>run</span>
+      <kbd>Shift</kbd><span>interact</span>
       <kbd>Space</kbd><span>jump</span>
       <kbd>Mouse</kbd><span>orbit camera</span>
       <kbd>Wheel</kbd><span>zoom</span>
-      <kbd>E</kbd><span>interact</span>
     </div>
-    <p class="hint">Little red cabriolet is locked until you find the key.</p>
-    <p class="hint-touch">GTA 6 killer game!</p>
+    <p class="hint-touch">Use the joystick to move, tap ⇧ to interact.</p>
+    <p class="hint">Find a way to free the Ozzy.</p>
   </div>
+
+  <div id="boostBar" aria-hidden="true"><div id="boostFill"></div></div>
 
   <div id="message"></div>
   <div id="badge">Press H for help</div>
@@ -96,9 +104,8 @@
   <div id="touchUI">
     <div id="joyBase" role="application" aria-label="Movement joystick"><div id="joyKnob"></div></div>
     <div class="touch-buttons">
-      <button id="btnInteract" class="touch-btn touch-btn--primary" type="button" aria-label="E — interact (pet the cat, go inside, grab the golden key, hop in or out of the car)">E</button>
+      <button id="btnInteract" class="touch-btn touch-btn--primary" type="button" aria-label="Shift — interact">⇧</button>
       <button id="btnJump" class="touch-btn" type="button" aria-label="Jump">Jump</button>
-      <button id="btnRun" class="touch-btn" type="button" aria-label="Toggle run">Run</button>
       <button id="btnHelp" class="touch-btn touch-btn--small" type="button" aria-label="Show help card">?</button>
     </div>
   </div>
