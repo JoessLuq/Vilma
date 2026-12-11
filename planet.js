@@ -320,8 +320,8 @@
   // little attic box attached to the front wall above the doorway (under the eave) — house centre is at (-4.8, -3.6)
   box(1.30, 0.44, 0.50, woodMat, world, -4.8, 2.72, -3.6 + 1.5 + 0.22);   // front face of the house is at z = -2.10
 
-  // long wooden pole extending from the attic over the yard toward the path (spans z from -2.15 to +2.45)
-  box(0.14, 0.12, 4.60, woodMat, world, -4.8, 2.92, -3.6 + 3.75);
+  // long wooden pole extending from the attic over the yard toward the path (spans z from -2.15 to +1.30 — ends at the outer basket rope)
+  box(0.14, 0.12, 3.45, woodMat, world, -4.8, 2.92, -0.425);
 
   // hanging basket — ropes from the pole down to a little wooden bowl (world position of the hang point: over the front yard)
   const BASKET_X = -4.8, BASKET_Z = -3.6 + 4.60;                        // world position of the hang point
@@ -382,9 +382,9 @@
 
   const mbPostMat = M(0x6b4a33, { roughness: .95 });                // wooden post
   box(0.16, 1.05, 0.16, mbPostMat, mailbox, 0, 0.525, 0);
-  const mbBodyMat = M(0x5e1f16, { roughness: .55 });                // darker red body
+  const mbBodyMat = M(0xc0392b, { roughness: .55 });                // red body
   box(0.62, 0.34, 0.44, mbBodyMat, mailbox, 0, 1.22, 0);
-  const mbCapMat = M(0x7a2d22, { roughness: .5 });                   // slightly lighter dark red cap — reads as the rounded lid at this scale
+  const mbCapMat = M(0xe74c3c, { roughness: .5 });                   // slightly lighter red cap — reads as the rounded lid at this scale
   box(0.70, 0.09, 0.50, mbCapMat, mailbox, 0, 1.42, 0);
   // thin dark slot on top of the cap where the letter goes in
   box(0.34, 0.05, 0.10, M(0x141a22, { roughness: .6 }), mailbox, 0, 1.47, 0);
@@ -1109,7 +1109,7 @@
   }
 
   // ----- hint letters: interacting with the mailbox drops three little letters nearby — each one is a tiny clue -----
-  const HINT_LETTER_TEXTS = ['We need five eggs', 'Ripe apples are on the tree', 'Jump!'];
+  const HINT_LETTER_TEXTS = ['Five eggs...', 'Apple a day...', 'Jump!'];
   const hintLetters = [];                 // { group, text } — the letter lying on the ground, or null once picked up
   let hintLettersSpawned = false;         // true once the mailbox has dropped its three letters (only one set at a time)
 
