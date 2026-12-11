@@ -40,6 +40,8 @@
       padding: 1px 6px; font-family: inherit; font-size: 10.5px; color: #33415a; white-space: nowrap; text-align: center;
     }
     .hint { margin-top: 9px; font-size: 11px; color: #6b7c90; line-height: 1.4; }
+    /* subtle version tag in the help card footer — visible on touchscreens where the bottom-right badge is hidden */
+    .version { margin: 10px 0 0; font-size: 10px; letter-spacing: .5px; color: #93a3b5; }
 
     #message {
       position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%) translateY(12px); z-index: 10;
@@ -92,12 +94,13 @@
     </div>
     <p class="hint-touch">Use the joystick to move, tap ⇧ to interact.</p>
     <p class="hint">Find a way to free the Ozzy.</p>
+    <p class="version">v0.12</p>
   </div>
 
   <div id="boostBar" aria-hidden="true"><div id="boostFill"></div></div>
 
   <div id="message"></div>
-  <div id="badge">Press H for help</div>
+  <div id="badge">Press H for help · v0.12</div>
 
   <!-- touch controls — only visible on touchscreens (body.touch) -->
   <div id="touchUI">
@@ -115,8 +118,20 @@
   <!-- PWA service worker — caches the game for offline use (needs http(s) or localhost to register) -->
   <script>
     if ('serviceWorker' in navigator) {
+      // was a service worker already controlling this page when it loaded?
+      const hadController = !!navigator.serviceWorker.controller;
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
+        navigator.serviceWorker.register('sw.js').then(reg => {
+          // pick up a new version when the tab becomes visible again
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && reg) reg.update();
+          });
+        }).catch(() => {});
+      });
+      // a new service worker took over — reload once so fresh content is served
+      // (skipped on the very first visit, when no controller existed yet)
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) window.location.reload();
       });
     }
   </script>

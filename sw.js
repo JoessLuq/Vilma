@@ -1,6 +1,9 @@
 /* Vilma — service worker
    Caches the game's static files so it works offline once loaded. */
-const CACHE = 'vilma-v1';   // bumped when any precached file changes (e.g. index.html) so installed PWAs re-precache fresh copies
+// Bump this on every change to the game (each prompt/change = one version higher).
+// The cache name is derived from it, so installed PWAs re-precache fresh copies instead of serving stale content forever.
+const VERSION = 'v0.12';
+const CACHE = 'vilma-' + VERSION;
 const ASSETS = [
   './index.html',
   './planet.js',
