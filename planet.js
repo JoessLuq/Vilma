@@ -1110,7 +1110,7 @@
   }
 
   // ----- hint letters: interacting with the mailbox drops three little letters nearby — each one is a tiny clue -----
-  const HINT_LETTER_TEXTS = ['Five eggs...', 'Apple a day...', 'Jump!'];
+  const HINT_LETTER_TEXTS = ['Free Ozzy.', 'Collect 5 eggs.', 'Eat some apples.'];
   const hintLetters = [];                 // { group, text } — the letter lying on the ground, or null once picked up
   let hintLettersSpawned = false;         // true once the mailbox has dropped its three letters (only one set at a time)
 
@@ -1391,6 +1391,7 @@
     if (!seg.alive) return;
     seg.alive = false;
     seg.group.visible = false;                       // the segment is gone — no more collision, no more mesh
+    playSound('fence-break', 0.9);                   // splintering wood as the fence gives way
     if (!ozzyFreed) {                       // one destroyed segment frees him — he wanders freely now
       ozzyFreed = true;
       playSound('win', 1.0);                          // the winning fanfare when Ozzy is free
@@ -1417,12 +1418,17 @@
   const MOVING_DELAY = 0.6;             // seconds of steady movement before the camera starts swinging around her
   const FOLLOW_DEADZONE = 0.15;         // radians — ignore tiny heading differences so the camera doesn't micro-jitter while she walks straight
   let stableInputAngle = null;           // screen-space direction of travel when steady movement began — used to detect turns robustly (camera rotation must not reset it)
-  const ATTRACT_SPEED = 0.127;         // radians per second — how fast the attract-mode camera swings around behind her (15% quicker)
+  const ATTRACT_SPEED = 0.127;         // radians per second — how fast the attract-mode camera swings around (15% quicker)
   const ATTRACT_DELAY = 0.3;           // seconds of no input before the attract-mode auto-rotation starts
+  const CENTER_RADIUS = 16 / 3;        // center circle — 1/3 of the planet's diameter → radius R/3 (R = 16)
+  let stillSinceCenter = -1;           // game time when she started standing still inside the center circle — reset on any activity or movement
+  let attractDir = 1;                  // current loop direction — flips each time the center-circle loop starts
+  let wasLooping = false;              // whether the center-circle loop is running this frame (used to detect a fresh start)
 
   // ----- sounds (v0.21) — real recorded sounds; toggle with M key or the corner button -----
   const Sound = { muted: false, unlocked: false };   // audio can only start after a user gesture — see unlockAudio()
   let beeSoundEl = null;                        // looping bee humming element (proximity to bees)
+  let engineSoundEl = null;                     // looping car engine hum while driving
   function makeAudio(name) {                    // OGG first (Chrome/Edge/Firefox), WAV fallback for Safari/iOS
     const el = new Audio();
     const s1 = document.createElement('source'); s1.src = 'sounds/' + name + '.ogg'; s1.type = 'audio/ogg';
@@ -1453,9 +1459,9 @@
     if (!Sound.unlocked || Sound.muted) { if (beeSoundEl && !beeSoundEl.paused) beeSoundEl.pause(); return; }
     let dMin = Infinity;
     for (const b of bees) { const d = Math.hypot(b.pos.x - girlPos.x, b.pos.z - girlPos.z); if (d < dMin) dMin = d; }
-    if (dMin < 6) {
+    if (dMin < 2) {
       if (!beeSoundEl) { try { beeSoundEl = makeAudio('bee'); beeSoundEl.loop = true; } catch (e) { beeSoundEl = null; return; } }
-      const vol = clamp(0.4 * (1 - dMin / 6), 0.05, 0.4);
+      const vol = clamp(0.20 * (1 - dMin / 2), 0.03, 0.20);
       if (Math.abs(beeSoundEl.volume - vol) > 0.02) beeSoundEl.volume = vol;
       if (beeSoundEl.paused) beeSoundEl.play().catch(() => {});
     } else {
@@ -1463,10 +1469,24 @@
     }
   }
 
+  // car engine hum — loops softly while she drives, pauses when stopped or out of the car
+  function updateEngineSound() {
+    if (!Sound.unlocked || Sound.muted) { if (engineSoundEl && !engineSoundEl.paused) engineSoundEl.pause(); return; }
+    const driving = carMode && Math.abs(carState.speed) > 0.3;
+    if (driving) {
+      if (!engineSoundEl) { try { engineSoundEl = makeAudio('car-engine'); engineSoundEl.loop = true; } catch (e) { engineSoundEl = null; return; } }
+      const vol = clamp(0.22 + Math.abs(carState.speed) * 0.02, 0.22, 0.32);   // low hum — slightly louder at speed
+      if (Math.abs(engineSoundEl.volume - vol) > 0.02) engineSoundEl.volume = vol;
+      if (engineSoundEl.paused) engineSoundEl.play().catch(() => {});
+    } else {
+      if (engineSoundEl && !engineSoundEl.paused) engineSoundEl.pause();
+    }
+  }
+
   // ----- activity tracking for the attract-mode auto-rotation (starts after a few seconds of no input) -----
   let lastInputTime = 0;               // seconds since world start — updated on any interaction
   let nowSec = 0;                      // current clock time, refreshed every frame
-  function markActive() { lastInputTime = nowSec; unlockAudio(); }
+  function markActive() { lastInputTime = nowSec; stillSinceCenter = -1; unlockAudio(); }
 
   // ----- HUD auto-hide: the help card fades away after a few steps of walking (press H to bring it back) -----
   let walkedDistance = 0;             // total metres walked since the last reset
@@ -1610,7 +1630,7 @@
       showMessage(petCount === 3 ? 'Chirp… the little chicken is very happy! It no longer runs away!' : 'Chirp… the little chicken is very happy! 🐔', 2600);
       petTimer = 1.4; spawnHeart();
       spawnEggNearChicken();                     // every catch drops an egg (unless the basket is already full)
-    } else showMessage('Catch the chicken...', 2400);   // pressed Shift with nothing nearby — point her at the chicken
+    } else if (!hintLettersSpawned) showMessage("You've got mail", 2400);   // pressed Shift with nothing nearby — point her at the mailbox
   }
 
   // ----- single entry point for the Shift key / interact button (works in every state) -----
@@ -1949,7 +1969,7 @@
   // ----- occasional ambient sounds — one bird call every ~12–26 s, a calm chicken cluck now and then, an Ozzy meow sometimes -----
   let birdsTimer = 6 + rand() * 8;            // first bird call after a few seconds of gameplay
   let calmChickenTimer = 9 + rand() * 11;      // next calm chicken cluck in ~9–20 s
-  let ozzyMeowTimer = 10 + rand() * 12;        // next Ozzy meow in ~10–22 s
+  let ozzyMeowTimer = 22 + rand() * 16;        // next Ozzy meow in ~22–38 s
 
   function update(dt, t) {
     nowSec = t;                                       // keep the activity clock fresh for event handlers
@@ -1979,13 +1999,20 @@
       if (fd < 4.0 && fd > 1e-6) {                       // too close — run away faster than you can walk
         catFleeing = true;
         const rrNow = Math.hypot(cat.position.x, cat.position.z);
+        let doHop = false;
         if (rrNow > 13.2) {                              // backed against the rim — leap over/past the girl instead of clamping at the edge
           const dirX = -fdx / fd, dirZ = -fdz / fd;      // toward the girl (and past her into the island interior)
           let toX = girlPos.x + dirX * 1.9, toZ = girlPos.z + dirZ * 1.9;
           const rrT = Math.hypot(toX, toZ); if (rrT > 14.0) { const s = 14.0 / rrT; toX *= s; toZ *= s; }
-          catHop = { t: 0, dur: 0.55, fromX: cat.position.x, fromZ: cat.position.z, toX: toX, toZ: toZ };
-          playSound('chicken-crazy', 0.7);   // the chicken leaps over you — crazier clucks too
-        } else {
+          // don't hop into the fenced area while any segment is alive — fall back to normal flee movement instead
+          const inFence = aliveFenceSegments().length > 0 && toX > FENCE_MIN_X - 0.3 && toX < FENCE_MAX_X + 0.3 && toZ > FENCE_MIN_Z - 0.3 && toZ < FENCE_MAX_Z + 0.3;
+          if (!inFence) {
+            catHop = { t: 0, dur: 0.55, fromX: cat.position.x, fromZ: cat.position.z, toX: toX, toZ: toZ };
+            playSound('chicken-crazy', 0.7);   // the chicken leaps over you — crazier clucks too
+            doHop = true;
+          }
+        }
+        if (!doHop) {
           // normal flee movement — collision-aware so it slides around walls/fences instead of walking through them
           cat.position.x += (fdx / fd) * 7.2 * dt;
           cat.position.z += (fdz / fd) * 7.2 * dt;
@@ -2246,6 +2273,7 @@
     // ----- bees fly between the flowers and pollinate them (+ their pollen bursts) -----
     updateBees(dt, t);
     updateBeeSound();                       // soft humming while any bee is near the girl
+    updateEngineSound();                  // low engine hum while driving
     // ----- occasional ambient sounds — one bird call every ~12–26 s, a calm chicken cluck now and then, an Ozzy meow sometimes -----
     if (!Sound.muted && Sound.unlocked) {
       birdsTimer -= dt;
@@ -2258,7 +2286,7 @@
       ozzyMeowTimer -= dt;
       if (ozzyMeowTimer <= 0) {
         if (!ozzyOnHead) playSound('cat', 0.45);                   // not while he rides on her head
-        ozzyMeowTimer = 10 + rand() * 12;                          // next one in ~10–22 s
+        ozzyMeowTimer = 22 + rand() * 16;                          // next one in ~22–38 s
       }
     }
     updatePollen(dt);
@@ -2350,14 +2378,29 @@
     camera.position.z = damp(camera.position.z, desired.z, 7, dt);
     camera.lookAt(target);
 
-    // ----- gentle attract-mode rotation after a few seconds of no input — slowly swings the camera around to sit behind her facing direction, along whichever way is shorter (nice for touch devices) -----
-    if (t - lastInputTime > ATTRACT_DELAY && !dragging) {
-      const desiredCam = girl.rotation.y + Math.PI;                       // camera sits behind her facing direction
+    // ----- attract mode — swings the camera so she sees the furthest point of the planet (not her back). Inside the center circle it stops rotating, unless she stands still for 2 s — then it loops around her in a different direction each time it starts -----
+    const dCenter = Math.hypot(girlPos.x, girlPos.z);                     // distance from planet centre (origin)
+    const inCenter = dCenter < CENTER_RADIUS;
+    if (inCenter && !moving && len === 0) {
+      if (stillSinceCenter < 0) stillSinceCenter = t;                     // began standing still inside the center circle — start the timer
+    } else {
+      stillSinceCenter = -1;                                               // moving / outside the center circle — reset it
+    }
+    const looping = inCenter && stillSinceCenter >= 0 && (t - stillSinceCenter) > 2.0 && !dragging;
+    if (looping) {
+      if (!wasLooping) attractDir = -attractDir;                           // each time the loop starts it goes one way then the other — different direction every activation
+      camAngle += attractDir * dt * ATTRACT_SPEED;                        // continuous slow orbit around her, in a loop
+    } else if (!inCenter && t - lastInputTime > ATTRACT_DELAY && !dragging) {
+      const farX = dCenter < 0.01 ? 16 : -girlPos.x * (16 / dCenter);       // furthest point on the island edge — opposite side of the planet from where she stands
+      const farZ = dCenter < 0.01 ? 0 : -girlPos.z * (16 / dCenter);
+      const dirX = farX - girlPos.x, dirZ = farZ - girlPos.z;               // direction from her to the furthest point
+      const desiredCam = Math.atan2(-dirX, -dirZ);                          // camera sits opposite that view direction so it looks toward the far edge
       let diff = ((desiredCam - camAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;   // shortest signed angular difference
-      if (Math.abs(diff) > 0.02) {                                        // stop once it's settled behind her — no endless drifting
+      if (Math.abs(diff) > 0.02) {                                        // stop once it's settled — no endless drifting
         camAngle += clamp(diff, -dt * ATTRACT_SPEED, dt * ATTRACT_SPEED);   // constant slow speed along the shortest path
       }
     }
+    wasLooping = looping;
   }
 
   function loop() {

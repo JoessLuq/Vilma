@@ -2,7 +2,7 @@
    Caches the game's static files so it works offline once loaded. */
 // Bump this on every change to the game (each prompt/change = one version higher).
 // The cache name is derived from it, so installed PWAs re-precache fresh copies instead of serving stale content forever.
-const VERSION = 'v0.24';
+const VERSION = 'v0.31';
 const CACHE = 'vilma-' + VERSION;
 const ASSETS = [
   './index.html',
@@ -28,6 +28,7 @@ const ASSETS = [
   './sounds/door.ogg',
   './sounds/apple-nom.ogg',
   './sounds/press.ogg',
+  './sounds/fence-break.ogg',
   './sounds/birds-ambient.ogg',
   './sounds/win.ogg',
   // WAV fallbacks for Safari/iOS (no OGG Vorbis support) — same files as .ogg but uncompressed
@@ -43,6 +44,7 @@ const ASSETS = [
   './sounds/door.wav',
   './sounds/apple-nom.wav',
   './sounds/press.wav',
+  './sounds/fence-break.wav',
   './sounds/birds-ambient.wav',
   './sounds/win.wav'
 ];
