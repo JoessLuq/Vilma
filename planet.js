@@ -1085,6 +1085,7 @@
     const target = open ? -2.05 : 0;                       // swings toward the path side / shut again
     if (doorOpen === open && !doorAnim) return;            // already in that state — nothing to do
     doorAnim = { t: 0, dur: 1.6, from: doorGroup.rotation.y, to: target };
+    playSound('door', 0.85);
     doorOpen = open;                                       // the way through opens/closes as soon as the swing starts
   }
 
@@ -1392,6 +1393,7 @@
     seg.group.visible = false;                       // the segment is gone — no more collision, no more mesh
     if (!ozzyFreed) {                       // one destroyed segment frees him — he wanders freely now
       ozzyFreed = true;
+      playSound('win', 1.0);                          // the winning fanfare when Ozzy is free
       showMessage('Ozzy is free now!', 3600, true);   // double size + a few flashes so it really stands out
     }
   }
@@ -1415,13 +1417,56 @@
   const MOVING_DELAY = 0.6;             // seconds of steady movement before the camera starts swinging around her
   const FOLLOW_DEADZONE = 0.15;         // radians — ignore tiny heading differences so the camera doesn't micro-jitter while she walks straight
   let stableInputAngle = null;           // screen-space direction of travel when steady movement began — used to detect turns robustly (camera rotation must not reset it)
-  const ATTRACT_SPEED = 0.11;          // radians per second — how fast the attract-mode camera swings around behind her (10% quicker)
-  const ATTRACT_DELAY = 1;             // seconds of no input before the attract-mode auto-rotation starts
+  const ATTRACT_SPEED = 0.127;         // radians per second — how fast the attract-mode camera swings around behind her (15% quicker)
+  const ATTRACT_DELAY = 0.3;           // seconds of no input before the attract-mode auto-rotation starts
+
+  // ----- sounds (v0.21) — real recorded sounds; toggle with M key or the corner button -----
+  const Sound = { muted: false, unlocked: false };   // audio can only start after a user gesture — see unlockAudio()
+  let beeSoundEl = null;                        // looping bee humming element (proximity to bees)
+  function makeAudio(name) {                    // OGG first (Chrome/Edge/Firefox), WAV fallback for Safari/iOS
+    const el = new Audio();
+    const s1 = document.createElement('source'); s1.src = 'sounds/' + name + '.ogg'; s1.type = 'audio/ogg';
+    const s2 = document.createElement('source'); s2.src = 'sounds/' + name + '.wav'; s2.type = 'audio/wav';
+    el.appendChild(s1); el.appendChild(s2);
+    return el;
+  }
+  function playSound(name, volume) {
+    if (Sound.muted || !Sound.unlocked) return;   // silent until the first user gesture — browsers block audio before that
+    try {
+      const el = makeAudio(name);
+      el.volume = clamp(volume === undefined ? 1 : volume, 0, 1);
+      el.play().catch(() => {});                       // play() rejects if the browser refuses — never break the game over audio
+    } catch (e) { /* ignore */ }
+  }
+  function unlockAudio() {                       // called on the first user gesture — browsers block audio before that
+    if (Sound.unlocked) return;
+    Sound.unlocked = true;
+  }
+  function setMuted(m) {
+    Sound.muted = m;
+    const btn = document.getElementById('btnMute');
+    if (btn) btn.classList.toggle('muted', m);
+  }
+  function toggleMute() { setMuted(!Sound.muted); }
+  // bee humming — plays softly while any bee is near the girl, volume scales with distance
+  function updateBeeSound() {
+    if (!Sound.unlocked || Sound.muted) { if (beeSoundEl && !beeSoundEl.paused) beeSoundEl.pause(); return; }
+    let dMin = Infinity;
+    for (const b of bees) { const d = Math.hypot(b.pos.x - girlPos.x, b.pos.z - girlPos.z); if (d < dMin) dMin = d; }
+    if (dMin < 6) {
+      if (!beeSoundEl) { try { beeSoundEl = makeAudio('bee'); beeSoundEl.loop = true; } catch (e) { beeSoundEl = null; return; } }
+      const vol = clamp(0.4 * (1 - dMin / 6), 0.05, 0.4);
+      if (Math.abs(beeSoundEl.volume - vol) > 0.02) beeSoundEl.volume = vol;
+      if (beeSoundEl.paused) beeSoundEl.play().catch(() => {});
+    } else {
+      if (beeSoundEl && !beeSoundEl.paused) beeSoundEl.pause();
+    }
+  }
 
   // ----- activity tracking for the attract-mode auto-rotation (starts after a few seconds of no input) -----
   let lastInputTime = 0;               // seconds since world start — updated on any interaction
   let nowSec = 0;                      // current clock time, refreshed every frame
-  function markActive() { lastInputTime = nowSec; }
+  function markActive() { lastInputTime = nowSec; unlockAudio(); }
 
   // ----- HUD auto-hide: the help card fades away after a few steps of walking (press H to bring it back) -----
   let walkedDistance = 0;             // total metres walked since the last reset
@@ -1455,6 +1500,8 @@
     if (carMode) return;
     carMode = true; driving = false;
     carState.speed = 0;                 // start from a standstill every time she hops in
+    playSound('car-engine', 0.9);        // engine rev…
+    playSound('car-honk', 0.7);           // …and a little honk as she settles in
     showMessage('Hopping into the little red cabriolet!', 2600);
   }
   function hopOutOfCar() {
@@ -1463,6 +1510,7 @@
     // put her back on the ground next to the car so she can walk away again
     const side = Math.cos(carState.heading) * 1.6, front = -Math.sin(carState.heading) * 1.6;
     girlPos.set(carState.x + side, 0, carState.z + front);
+    playSound('car-engine', 0.55);       // soft rev as she steps out
     showMessage('Back on foot!', 2200);
   }
 
@@ -1475,6 +1523,7 @@
       if (Math.hypot(girlPos.x - keyPos.x, girlPos.z - keyPos.z) < 1.15) {
         hasKey = true;
         house.remove(keyGroup);                             // the key is gone — she carries it now
+        playSound('interact', 0.9);
         showMessage('You found the key.', 2600);
         return;
       }
@@ -1490,6 +1539,7 @@
       if (idx >= 0) eggs.splice(idx, 1);
       world.remove(bestEgg.group);
       eggsInHand++;
+      playSound('interact', 0.8);
       showMessage(`You picked up an egg! (${eggsInHand} in hand)`, 2200);
       return;
     }
@@ -1505,6 +1555,7 @@
     if (eggsInHand > 0 && !basketFull && dBasket < 1.7) {
       eggsInHand--;
       eggsInBasket++;
+      playSound('interact', 0.9);
       basketEggs[Math.min(eggsInBasket - 1, 4)].visible = true;   // one more egg appears inside the bowl
       updateLeveler();                        // gauge fills as eggs go in (0..5 → height)
       if (eggsInBasket >= 5) {
@@ -1527,12 +1578,13 @@
       const idx = hintLetters.indexOf(bestLetter);
       if (idx >= 0) hintLetters.splice(idx, 1);
       world.remove(bestLetter.group);
+      playSound('interact', 0.8);
       showMessage(bestLetter.text, 4800);   // doubled — the clue stays on screen twice as long
       return;
     }
     // then — a nearby mailbox that has not dropped its letters yet? drop three little clue-letters nearby
     const dMailbox = Math.hypot(girlPos.x - MAILBOX_X, girlPos.z - MAILBOX_Z);
-    if (dMailbox < 1.7 && !hintLettersSpawned) { spawnHintLetters(); return; }
+    if (dMailbox < 1.7 && !hintLettersSpawned) { playSound('interact', 0.9); spawnHintLetters(); return; }
     const dDoor = Math.hypot(girlPos.x - DOOR_X, girlPos.z - DOOR_Z);
     const dCar = Math.hypot(girlPos.x - carState.x, girlPos.z - carState.z);
     if (dDoor < 2.4 && dDoor <= dCar + 0.5) {                                     // near the door → toggle it open/shut
@@ -1547,12 +1599,14 @@
     if (dOzzy < 2.6) {                                       // near Ozzy → pet him (only once the fence is destroyed and he is free)
       if (!ozzyFreed) return;                                // locked in the fence — no hint, just nothing happens
       ozzyOnHead = { t: 0, dur: 5.0, fromX: ozzy.position.x, fromZ: ozzy.position.z, fromY: ozzy.position.y, heartTimer: 0.05 };   // he leaps onto her head and bubbles hearts
+      playSound('cat', 0.9);                        // the little grey cat purrs/meows happily
       showMessage('Purr… the little grey cat is very happy!', 2600);
       return;
     }
     const dCat = Math.hypot(girlPos.x - cat.position.x, girlPos.z - cat.position.z);
     if (dCat < 2.6) {                                       // near the chicken → pet it (every catch drops an egg)
       petCount++;
+      playSound('chicken-crazy', 0.85);   // every catch clucks crazier — the calm cluck comes from the occasional timer below
       showMessage(petCount === 3 ? 'Chirp… the little chicken is very happy! It no longer runs away!' : 'Chirp… the little chicken is very happy! 🐔', 2600);
       petTimer = 1.4; spawnHeart();
       spawnEggNearChicken();                     // every catch drops an egg (unless the basket is already full)
@@ -1562,6 +1616,7 @@
   // ----- single entry point for the Shift key / interact button (works in every state) -----
   function handleInteractKey() {
     markActive();
+    playSound('press', 0.5);                       // soft click on every action-button press — even with nothing nearby
     if (carMode) { hopOutOfCar(); return; }                  // in the car → get out next to it
     tryInteract();
   }
@@ -1582,6 +1637,7 @@
     if (e.code === 'KeyR') resetView();
     if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) handleInteractKey();   // Shift is the interact key — ignore auto-repeat so it does not spam messages
     if (e.code === 'KeyH') toggleHud();
+    if (e.code === 'KeyM' && !e.repeat) toggleMute();   // M — mute/unmute all sounds
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
@@ -1689,8 +1745,13 @@
   bindTouchButton('btnInteract', () => handleInteractKey());
   bindTouchButton('btnHelp', () => toggleHud());
 
+  // mute button in the upper-left corner — toggles all sounds (also M key)
+  const btnMute = document.getElementById('btnMute');
+  if (btnMute) btnMute.addEventListener('click', e => { e.preventDefault(); markActive(); toggleMute(); });
+
   // touching anywhere on the phone screen dismisses the help card (silently — no message spam)
-  document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') hideHud(true); }, true);
+  // …except when tapping the mute button itself, which should not hide the HUD
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !(e.target.closest && e.target.closest('#btnMute, #btnForceReload'))) hideHud(true); }, true);
 
   // ---------------- apples dropped by the tree when you jump under it ----------------
   const TREE_X = 3.1, TREE_Z = -6.4;                       // matches the big tree's position (kept as literals like elsewhere in this file)
@@ -1788,6 +1849,7 @@
     if (nomTimer <= 0) nomTimer = 0.01;   // first one pops up almost immediately — quick succession
   }
   function spawnNomBalloon() {
+    playSound('apple-nom', 1.0);                        // one "nom" per balloon — three quick bites (slightly louder)
     const p = NOM_POOL[nomCursor]; nomCursor = (nomCursor + 1) % NOM_POOL.length;
     p.sp.visible = true;
     p.startX = girlPos.x + (rand() - 0.5) * 0.35;        // floats up from where she stands
@@ -1816,9 +1878,11 @@
 
   // ---------------- movement / physics state ----------------
   let vy = 0, grounded = true, walkPhase = 0, movingAmount = 0;
+  let lastStepSign = 1;                       // sign of sin(walkPhase) — used to fire one footstep per half cycle
 
   function jump() {
     if (grounded && !carMode) {
+      playSound('jump', 0.8);
       vy = 7.2; grounded = false;
       // shaking the tree — it drops an apple in a random direction
       if (Math.hypot(girlPos.x - TREE_X, girlPos.z - TREE_Z) < 3.2) spawnApple();
@@ -1882,6 +1946,10 @@
   const clock = new THREE.Clock();
   let petTimer = 0;
   let catHop = null;                       // mid-hop arc state (null when not hopping) — the rim jump over/past the girl
+  // ----- occasional ambient sounds — one bird call every ~12–26 s, a calm chicken cluck now and then, an Ozzy meow sometimes -----
+  let birdsTimer = 6 + rand() * 8;            // first bird call after a few seconds of gameplay
+  let calmChickenTimer = 9 + rand() * 11;      // next calm chicken cluck in ~9–20 s
+  let ozzyMeowTimer = 10 + rand() * 12;        // next Ozzy meow in ~10–22 s
 
   function update(dt, t) {
     nowSec = t;                                       // keep the activity clock fresh for event handlers
@@ -1916,6 +1984,7 @@
           let toX = girlPos.x + dirX * 1.9, toZ = girlPos.z + dirZ * 1.9;
           const rrT = Math.hypot(toX, toZ); if (rrT > 14.0) { const s = 14.0 / rrT; toX *= s; toZ *= s; }
           catHop = { t: 0, dur: 0.55, fromX: cat.position.x, fromZ: cat.position.z, toX: toX, toZ: toZ };
+          playSound('chicken-crazy', 0.7);   // the chicken leaps over you — crazier clucks too
         } else {
           // normal flee movement — collision-aware so it slides around walls/fences instead of walking through them
           cat.position.x += (fdx / fd) * 7.2 * dt;
@@ -2101,6 +2170,10 @@
     // ----- walk cycle animation -----
     movingAmount = damp(movingAmount, len > 0 ? speed / 5.6 : 0, 10, dt);
     if (len > 0 && grounded && !carMode) walkPhase += dt * (speed * 2.4);
+    // ----- footstep sounds — one per half cycle of the walk phase -----
+    const stepSign = Math.sign(Math.sin(walkPhase));
+    if (len > 0 && grounded && !carMode && stepSign !== lastStepSign) playSound('steps', 0.45);
+    lastStepSign = stepSign;
     const swing = Math.sin(walkPhase) * 0.55 * movingAmount;
     legL.pivot.rotation.x = swing;
     legR.pivot.rotation.x = -swing;
@@ -2172,6 +2245,22 @@
 
     // ----- bees fly between the flowers and pollinate them (+ their pollen bursts) -----
     updateBees(dt, t);
+    updateBeeSound();                       // soft humming while any bee is near the girl
+    // ----- occasional ambient sounds — one bird call every ~12–26 s, a calm chicken cluck now and then, an Ozzy meow sometimes -----
+    if (!Sound.muted && Sound.unlocked) {
+      birdsTimer -= dt;
+      if (birdsTimer <= 0) { playSound('birds-ambient', 0.3); birdsTimer = 12 + rand() * 14; }   // one short bird call — not a constant loop
+      calmChickenTimer -= dt;
+      if (calmChickenTimer <= 0) {
+        if (!catFleeing && !catHop) playSound('chicken', 0.45);   // calm cluck — skipped while the chicken is running away or mid-hop
+        calmChickenTimer = 9 + rand() * 11;                       // next one in ~9–20 s
+      }
+      ozzyMeowTimer -= dt;
+      if (ozzyMeowTimer <= 0) {
+        if (!ozzyOnHead) playSound('cat', 0.45);                   // not while he rides on her head
+        ozzyMeowTimer = 10 + rand() * 12;                          // next one in ~10–22 s
+      }
+    }
     updatePollen(dt);
     updateHearts(dt);
     updateApples(dt);

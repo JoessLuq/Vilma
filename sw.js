@@ -2,7 +2,7 @@
    Caches the game's static files so it works offline once loaded. */
 // Bump this on every change to the game (each prompt/change = one version higher).
 // The cache name is derived from it, so installed PWAs re-precache fresh copies instead of serving stale content forever.
-const VERSION = 'v0.19';
+const VERSION = 'v0.24';
 const CACHE = 'vilma-' + VERSION;
 const ASSETS = [
   './index.html',
@@ -14,7 +14,37 @@ const ASSETS = [
   './planet-sphere-icon512.png',
   './planet-sphere-maskable192.png',
   './planet-sphere-maskable512.png',
-  './apple-touch-icon.png'
+  './apple-touch-icon.png',
+  // sounds (v0.21) — real recorded sounds, cached for offline use
+  './sounds/steps.ogg',
+  './sounds/jump.ogg',
+  './sounds/interact.ogg',
+  './sounds/bee.ogg',
+  './sounds/cat.ogg',
+  './sounds/chicken.ogg',
+  './sounds/chicken-crazy.ogg',
+  './sounds/car-engine.ogg',
+  './sounds/car-honk.ogg',
+  './sounds/door.ogg',
+  './sounds/apple-nom.ogg',
+  './sounds/press.ogg',
+  './sounds/birds-ambient.ogg',
+  './sounds/win.ogg',
+  // WAV fallbacks for Safari/iOS (no OGG Vorbis support) — same files as .ogg but uncompressed
+  './sounds/steps.wav',
+  './sounds/jump.wav',
+  './sounds/interact.wav',
+  './sounds/bee.wav',
+  './sounds/cat.wav',
+  './sounds/chicken.wav',
+  './sounds/chicken-crazy.wav',
+  './sounds/car-engine.wav',
+  './sounds/car-honk.wav',
+  './sounds/door.wav',
+  './sounds/apple-nom.wav',
+  './sounds/press.wav',
+  './sounds/birds-ambient.wav',
+  './sounds/win.wav'
 ];
 
 self.addEventListener('install', event => {
