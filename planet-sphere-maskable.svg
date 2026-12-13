@@ -19,7 +19,7 @@
       <stop offset="60%" stop-color="#14300f" stop-opacity="0"/>
       <stop offset="100%" stop-color="#14300f" stop-opacity="0.28"/>
     </radialGradient>
-    <clipPath id="sphereClipM"><circle cx="256" cy="256" r="112"/></clipPath>
+    <clipPath id="sphereClipM"><circle cx="256" cy="300" r="110"/></clipPath>
     <filter id="softGlowM" x="-40%" y="-40%" width="180%" height="180%">
       <feGaussianBlur stdDeviation="10"/>
     </filter>
@@ -28,64 +28,78 @@
   <!-- full-bleed background (maskable safe zone is the central circle) -->
   <rect x="0" y="0" width="512" height="512" fill="url(#skyM)"/>
 
-  <!-- sun glow -->
+  <!-- sun glow (decorative, bleeds off the corner) -->
   <circle cx="398" cy="108" r="110" fill="url(#sunGlowM)"/>
   <circle cx="398" cy="108" r="26" fill="#fff3b0"/>
 
-  <!-- clouds -->
+  <!-- clouds (decorative, bleed off the edge) -->
   <g fill="#ffffff" opacity="0.82">
     <ellipse cx="118" cy="96" rx="46" ry="16"/>
     <ellipse cx="150" cy="84" rx="34" ry="14"/>
   </g>
-  <g fill="#ffffff" opacity="0.6">
-    <ellipse cx="318" cy="172" rx="38" ry="12"/>
-    <ellipse cx="348" cy="162" rx="26" ry="10"/>
-  </g>
 
   <!-- soft atmosphere glow behind the sphere -->
-  <circle cx="256" cy="256" r="120" fill="#ffffff" opacity="0.55" filter="url(#softGlowM)"/>
+  <circle cx="256" cy="300" r="116" fill="#ffffff" opacity="0.38" filter="url(#softGlowM)"/>
 
   <!-- the planet — a sphere of grass -->
-  <circle cx="256" cy="256" r="112" fill="url(#grassGradM)"/>
+  <circle cx="256" cy="300" r="110" fill="url(#grassGradM)"/>
   <g clip-path="url(#sphereClipM)">
-    <ellipse cx="212" cy="206" rx="62" ry="42" fill="#8fd06a" opacity="0.55"/>
-    <ellipse cx="300" cy="306" rx="52" ry="34" fill="#3f7a2e" opacity="0.45"/>
-    <g fill="#ffffff" opacity="0.85">
-      <ellipse cx="222" cy="282" rx="38" ry="10"/>
-      <ellipse cx="244" cy="274" rx="24" ry="8"/>
+    <ellipse cx="212" cy="252" rx="58" ry="38" fill="#8fd06a" opacity="0.55"/>
+    <ellipse cx="300" cy="352" rx="50" ry="32" fill="#3f7a2e" opacity="0.45"/>
+    <circle cx="256" cy="300" r="110" fill="url(#shadeGradM)"/>
+  </g>
+  <circle cx="256" cy="300" r="110" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2.5"/>
+
+  <!-- THE GIRL — main character, standing on top of the sphere (kept inside the safe zone) -->
+  <g transform="translate(256,198) scale(0.78)">
+    <!-- red cape draped from the shoulders down her back (never over the head) -->
+    <path d="M -18 -102 Q -30 -60 -32 -16 Q 0 -6 32 -16 Q 30 -60 18 -102 Z" fill="#d21f3c"/>
+    <!-- legs + shoes -->
+    <rect x="-13" y="-42" width="11" height="40" rx="5" fill="#f2c9a0"/>
+    <rect x="2" y="-42" width="11" height="40" rx="5" fill="#f2c9a0"/>
+    <ellipse cx="-7" cy="-3" rx="10" ry="6" fill="#3a3550"/>
+    <ellipse cx="7" cy="-3" rx="10" ry="6" fill="#3a3550"/>
+    <!-- arms (behind the dress) -->
+    <rect x="-30" y="-97" width="10" height="40" rx="5" fill="#f2c9a0" transform="rotate(7 -25 -96)"/>
+    <rect x="20" y="-97" width="10" height="40" rx="5" fill="#f2c9a0" transform="rotate(-7 25 -96)"/>
+    <circle cx="-31" cy="-56" r="6.5" fill="#f2c9a0"/>
+    <circle cx="31" cy="-56" r="6.5" fill="#f2c9a0"/>
+    <!-- dress with white hem -->
+    <path d="M -17 -100 L 17 -100 L 29 -38 Q 0 -30 -29 -38 Z" fill="#ff5d7e"/>
+    <path d="M -26 -39 Q 0 -33 26 -39" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <!-- head group -->
+    <g transform="translate(0,-118)">
+      <circle cx="0" cy="0" r="27" fill="#f2c9a0"/>
+      <!-- blond hair cap + side strands framing the face -->
+      <ellipse cx="0" cy="-14" rx="29" ry="16" fill="#CAA54D"/>
+      <ellipse cx="-24" cy="6" rx="7" ry="15" fill="#CAA54D" transform="rotate(8 -24 6)"/>
+      <ellipse cx="24" cy="6" rx="7" ry="15" fill="#CAA54D" transform="rotate(-8 24 6)"/>
+      <!-- face details — dark blue eyes -->
+      <circle cx="-10" cy="1" r="3.6" fill="#1d3f73"/>
+      <circle cx="10" cy="1" r="3.6" fill="#1d3f73"/>
+      <ellipse cx="0" cy="7" rx="3" ry="4" fill="#e3a97e"/>
+      <ellipse cx="-17" cy="9" rx="6" ry="4" fill="#f49aa6" opacity="0.8"/>
+      <ellipse cx="17" cy="9" rx="6" ry="4" fill="#f49aa6" opacity="0.8"/>
+      <path d="M -6 13 Q 0 18 6 13" stroke="#c98a6a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      <!-- THE BRAID — a little fountain of golden hair strands shooting up from the crown -->
+      <g fill="none" stroke="#CAA54D" stroke-linecap="round">
+        <path d="M 0 -22 Q -6 -38 -18 -44 Q -27 -48 -30 -40" stroke-width="5.5"/>
+        <path d="M 0 -22 Q -3 -40 -11 -50 Q -16 -56 -23 -53" stroke-width="5"/>
+        <path d="M 0 -22 Q 1 -42 7 -52 Q 12 -58 18 -55" stroke-width="5.5"/>
+        <path d="M 0 -22 Q 6 -38 18 -44 Q 27 -48 30 -40" stroke-width="5.5"/>
+        <path d="M 0 -22 Q 3 -40 11 -50 Q 16 -56 23 -53" stroke-width="5"/>
+        <path d="M 0 -22 Q -1 -36 -7 -45 Q -10 -51 -15 -49" stroke-width="4"/>
+      </g>
+      <!-- little tufts of loose strands at the tips -->
+      <g fill="#CAA54D">
+        <circle cx="-30" cy="-40" r="3"/><circle cx="-23" cy="-53" r="3"/><circle cx="18" cy="-55" r="3"/>
+        <circle cx="30" cy="-40" r="3"/><circle cx="23" cy="-53" r="3"/><circle cx="-15" cy="-49" r="2.6"/>
+      </g>
+      <!-- red band where the fountain meets the crown + a tiny bow -->
+      <rect x="-9" y="-27" width="18" height="7" rx="3" fill="#e23b57"/>
+      <ellipse cx="-8" cy="-25" rx="6" ry="3" fill="#e23b57" transform="rotate(-30 -8 -25)"/>
+      <ellipse cx="8" cy="-25" rx="6" ry="3" fill="#e23b57" transform="rotate(30 8 -25)"/>
+      <circle cx="0" cy="-25" r="2.5" fill="#e23b57"/>
     </g>
-    <circle cx="256" cy="256" r="112" fill="url(#shadeGradM)"/>
-  </g>
-  <path d="M 151.7 228.0 A 108 108 0 0 1 228.0 151.7" fill="none" stroke="#e8f6ff" stroke-width="6" stroke-linecap="round" opacity="0.95"/>
-  <circle cx="256" cy="256" r="112" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2.5"/>
-
-  <!-- big house standing on the top of the sphere -->
-  <g transform="translate(205,156) rotate(-27)">
-    <polygon points="-36,-34 36,-34 0,-60" fill="#c65b45"/>
-    <rect x="-25" y="-37" width="50" height="37" rx="3" fill="#f5e3b8"/>
-    <circle cx="-16" cy="-27" r="5.2" fill="#bfe3f2"/>
-    <rect x="-6" y="-20" width="12" height="20" rx="1.5" fill="#7a5238"/>
-  </g>
-
-  <!-- big tree on the right shoulder of the sphere -->
-  <g transform="translate(315,161) rotate(32)">
-    <rect x="-4" y="-20" width="8" height="20" rx="2.5" fill="#7a5238"/>
-    <circle cx="0" cy="-40" r="26" fill="#3f8f3a"/>
-    <circle cx="-9" cy="-48" r="10" fill="#55a844" opacity="0.85"/>
-  </g>
-
-  <!-- little orange cat sitting on the top of the sphere -->
-  <g transform="translate(270,145) rotate(7)">
-    <path d="M -10 -6 Q -22 -5 -20 2" fill="none" stroke="#e8964a" stroke-width="5.5" stroke-linecap="round"/>
-    <ellipse cx="0" cy="-12" rx="11" ry="13" fill="#e8964a"/>
-    <ellipse cx="0" cy="-7" rx="6" ry="8" fill="#f7e3c2"/>
-    <polygon points="-6,-31 -9,-42 -1,-34" fill="#e8964a"/>
-    <polygon points="6,-31 9,-42 1,-34" fill="#e8964a"/>
-    <circle cx="0" cy="-27" r="8.5" fill="#e8964a"/>
-    <circle cx="-3.5" cy="-28" r="1.4" fill="#2b2119"/>
-    <circle cx="3.5" cy="-28" r="1.4" fill="#2b2119"/>
-    <polygon points="0,-24 -1.8,-22.6 1.8,-22.6" fill="#e06a7a"/>
-    <ellipse cx="-4.5" cy="-2.5" rx="3.5" ry="2.2" fill="#f7e3c2"/>
-    <ellipse cx="4.5" cy="-2.5" rx="3.5" ry="2.2" fill="#f7e3c2"/>
   </g>
 </svg>
