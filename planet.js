@@ -47,7 +47,7 @@
     if (nightTag) nightTag.style.display = '';
   }
 
-  // ----- day/night transitions — girl + chicken inside the house for 15 s fades to black, holds 3 s, then reloads as night; finishing the night game does the reverse -----
+  // ----- day/night transitions — girl settled in the house with the door shut for 10 s (with the chicken by day / Ozzy at night) fades to black, holds 3 s, then reloads as the other mode -----
   let transitionStarted = false;
   function startTransition(nextMode) {
     if (transitionStarted) return;
@@ -119,6 +119,8 @@
   const sky = new THREE.Mesh(new THREE.SphereGeometry(240, 32, 16), skyMat);
   scene.add(sky);
 
+  // low golden sun by day / pale crescent moon by night — both sit at the same height above the horizon (the old high full moon was replaced with a crescent moon matching the sun's elevation)
+  const CELESTIAL_Y = 190 * (0.05 / Math.hypot(-0.95, 0.05, -0.45));   // ≈ 9.03 — exactly the day sun's height below
   // direction of the visible celestial body — used for both its position and the directional light (set in each branch below)
   let LIGHT_DIR;
   // night-only star field refs — guarded in the animation loop when null (day mode)
@@ -162,15 +164,21 @@
     starsGroup.add(starsBright);
     scene.add(starsGroup);
 
-    // moon disc + soft halo — a pale full moon hanging right over the big tree so it reads as "the moon by the tree"
+    // crescent moon disc + soft halo — low over the big tree, same height as the day sun, so it reads as "the moon by the tree"
     // (tree at x=3.1, z=-6.4 — same literals used elsewhere in this file).
     // NOTE: fog must be disabled on these materials — at distance ~170 they would otherwise be fully fogged out.
     const TREE_DIR = new THREE.Vector3(3.1, 0, -6.4).normalize();   // horizontal direction toward the tree
-    const moonPos = new THREE.Vector3(TREE_DIR.x * 150, 88, TREE_DIR.z * 150);
-    const moonCore = new THREE.Mesh(
-      new THREE.SphereGeometry(7, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0xe9edf5, fog: false })     // pale silvery-white disc
-    );
+    const moonPos = new THREE.Vector3(TREE_DIR.x * 150, CELESTIAL_Y, TREE_DIR.z * 150);   // same height as the day sun — low over the big tree
+    // crescent moon — a thin pale sliver lit on the right (~1/6 of the disc) with a dark disc behind it, drawn once onto a canvas texture so it reads crisply at any distance (camera-facing sprite like the old sphere's look)
+    const qCanvas = document.createElement('canvas');
+    qCanvas.width = qCanvas.height = 256;
+    const qc = qCanvas.getContext('2d');
+    qc.fillStyle = '#e9edf5';                       // lit full disc — pale silvery-white (the dark cut-out below leaves only a thin sliver on the right edge)
+    qc.beginPath(); qc.arc(128, 128, 112, 0, TAU); qc.fill();
+    qc.fillStyle = '#4a5570';                       // dark cut-out circle shifted LEFT by 30 px — leaves a thin pale crescent on the right edge (~1/6 of the disc lit)
+    qc.beginPath(); qc.arc(128 - 30, 128, 112, 0, TAU); qc.fill();
+    const moonCore = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(qCanvas), transparent: true, fog: false }));
+    moonCore.scale.set(14, 14, 1);                   // same visual size as the old sphere (radius 7 → diameter 14)
     moonCore.position.copy(moonPos);
     scene.add(moonCore);
     const moonHalo = new THREE.Mesh(
@@ -319,32 +327,38 @@
 
   // ---- walls built from segments around REAL openings (so you can walk in and see inside) ----
   const WALL_H = 2.7, T = 0.18;                       // wall height / thickness
-  const WIN_BOTTOM = 0.55, WIN_TOP = 2.15;            // sill & header heights on side + back walls
-  const DOOR_W = 1.15, DOOR_H = 2.05;                 // front doorway size
+  const WIN_BOTTOM = 0.60, WIN_TOP = 2.10;            // sill & header heights on side + back walls (frame extents — kept at current size)
+  const DOOR_W = 1.40 * 1.05, DOOR_H = 2.20 * 1.05;   // front doorway frame size — 5% bigger than the wall hole so it covers the seam (door panel unchanged)
+  const DOOR_HOLE_W = 1.442, DOOR_HOLE_TOP = 2.266;   // the actual hole in the wall — 3% bigger than before (1.40 → 1.442 / 2.20 → 2.266); the frame overlaps its edges
+  const WIN_HOLE_BOTTOM = 0.5008, WIN_HOLE_TOP = 2.1992;   // window holes 3% smaller than before (1.751 → 1.6985) — frames stay at current size
+  const WIN_HOLE_W_BACK = 2.6772;                     // back window hole width — 3% smaller than before (2.76 → 2.6772), frames stay at current size
+  const WIN_HOLE_W_SIDE = 2.2310;                     // side window hole width — same 3% shrink (2.30 → 2.2310)
 
   // FRONT wall (z = +1.5): just a centered door opening — no windows here
-  box(1.245, WALL_H, T, wallMat, house, -1.1775, WALL_H / 2, 1.5);   // left of the doorway (hole slightly smaller than the frame so it sits proud of the wall)
-  box(1.245, WALL_H, T, wallMat, house, 1.1775, WALL_H / 2, 1.5);    // right of the doorway
-  box(DOOR_W, 0.67, T, wallMat, house, 0, (2.03 + WALL_H) / 2, 1.5);   // header above the door
+  const SIDE_SEG_W = 1.8 - DOOR_HOLE_W / 2;                       // front-side wall segment width — inner edge exactly at the hole edge (no overlap with the header)
+  box(SIDE_SEG_W, WALL_H, T, wallMat, house, -(DOOR_HOLE_W / 2 + SIDE_SEG_W / 2), WALL_H / 2, 1.5);   // left of the doorway (hole bigger than the frame so it sits proud of the wall)
+  box(SIDE_SEG_W, WALL_H, T, wallMat, house, (DOOR_HOLE_W / 2 + SIDE_SEG_W / 2), WALL_H / 2, 1.5);    // right of the doorway
+  box(DOOR_HOLE_W, WALL_H - DOOR_HOLE_TOP, T, wallMat, house, 0, (DOOR_HOLE_TOP + WALL_H) / 2, 1.5);   // header above the door
 
   // BACK wall (z = -1.5): one big window opening spanning most of its width
-  box(0.54, WALL_H, T, wallMat, house, -1.53, WALL_H / 2, -1.5);     // left strip beside the window (hole slightly smaller than the frame so it sits proud of the wall)
-  box(0.54, WALL_H, T, wallMat, house, 1.53, WALL_H / 2, -1.5);      // right strip beside the window
-  box(2.60, 0.57, T, wallMat, house, 0, 0.285, -1.5);   // sill below the window (hole slightly smaller than the frame so it sits proud of the wall)
-  box(2.60, 0.57, T, wallMat, house, 0, (2.13 + WALL_H) / 2, -1.5);   // header above it
+  const backStripW = 1.8 - WIN_HOLE_W_BACK / 2;                        // wall strip beside the window (back) — inner edge at the hole edge
+  box(backStripW, WALL_H, T, wallMat, house, -(WIN_HOLE_W_BACK / 2 + backStripW / 2), WALL_H / 2, -1.5);     // left strip beside the window (hole bigger than the frame so it sits proud of the wall)
+  box(backStripW, WALL_H, T, wallMat, house, WIN_HOLE_W_BACK / 2 + backStripW / 2, WALL_H / 2, -1.5);        // right strip beside the window
+  box(WIN_HOLE_W_BACK, WIN_HOLE_BOTTOM, T, wallMat, house, 0, WIN_HOLE_BOTTOM / 2, -1.5);   // sill below the window (hole bigger than the frame so it sits proud of the wall)
+  box(WIN_HOLE_W_BACK, WALL_H - WIN_HOLE_TOP, T, wallMat, house, 0, (WIN_HOLE_TOP + WALL_H) / 2, -1.5);   // header above it
 
   // LEFT & RIGHT walls (x = ±1.8): each with a big window opening in the middle of its length
   for (const side of [-1, 1]) {
     const x = side * 1.8;
-    box(T, WALL_H, 0.47, wallMat, house, x, WALL_H / 2, 1.265);     // front strip beside the window (hole slightly smaller than the frame so it sits proud of the wall)
-    box(T, WALL_H, 0.47, wallMat, house, x, WALL_H / 2, -1.265);    // back strip beside the window
-    box(T, 0.57, 2.10, wallMat, house, x, 0.285, 0);   // sill below the window (hole slightly smaller than the frame so it sits proud of the wall)
-    box(T, 0.57, 2.10, wallMat, house, x, (2.13 + WALL_H) / 2, 0);   // header above it
+    const sideStripD = 1.5 - WIN_HOLE_W_SIDE / 2;                       // wall strip beside the window (side) — inner edge at the hole edge
+    box(T, WALL_H, sideStripD, wallMat, house, x, WALL_H / 2, WIN_HOLE_W_SIDE / 2 + sideStripD / 2);     // front strip beside the window (hole bigger than the frame so it sits proud of the wall)
+    box(T, WALL_H, sideStripD, wallMat, house, x, WALL_H / 2, -(WIN_HOLE_W_SIDE / 2 + sideStripD / 2));   // back strip beside the window
+    box(T, WIN_HOLE_BOTTOM, WIN_HOLE_W_SIDE, wallMat, house, x, WIN_HOLE_BOTTOM / 2, 0);   // sill below the window (hole bigger than the frame so it sits proud of the wall)
+    box(T, WALL_H - WIN_HOLE_TOP, WIN_HOLE_W_SIDE, wallMat, house, x, (WIN_HOLE_TOP + WALL_H) / 2, 0);   // header above it
   }
 
   // ---- white frames around each opening + a transparent pane so the interior is visible ----
-  function frameAround(cx, cy, cz, w, h, axis, withMullion = true) {
-    const t = 0.10;                                       // bar thickness
+  function frameAround(cx, cy, cz, w, h, axis, withMullion = true, t = 0.10) {
     if (axis === 'z') {                                   // opening in a wall facing +/- z
       box(w + 2 * t, t, T + 0.06, frameMat, house, cx, cy - h / 2 - t / 2, cz);   // bottom bar
       box(w + 2 * t, t, T + 0.06, frameMat, house, cx, cy + h / 2 + t / 2, cz);   // top bar
@@ -365,24 +379,24 @@
   }
 
   // front doorway frame + a wooden door panel that swings open once the basket is full
-  frameAround(0, DOOR_H / 2, 1.5, DOOR_W, DOOR_H, 'z', false);   // no center pole in the door
+  frameAround(0, 1.065, 1.5, DOOR_W, DOOR_H, 'z', false);   // no center pole in the door — previous thickness (default 0.10), anchored so the top bar bottom edge touches the door panel top edge and overlaps the header wall (bottom buried below ground like before)
   const woodDoorMat = M(0x7d5a3c, { roughness: .9 });            // warm brown — matches the frames and fence
   const doorGroup = new THREE.Group();
-  doorGroup.position.set(-DOOR_W / 2, 0, 1.5);                       // pivot at the left edge of the opening (local house coords)
+  doorGroup.position.set(-DOOR_HOLE_W / 2, 0, 1.5);               // pivot at the left edge of the hole (local house coords)
   house.add(doorGroup);
-  const doorPanel = box(DOOR_W - 0.10, DOOR_H - 0.06, 0.09, woodDoorMat, doorGroup, DOOR_W / 2, (DOOR_H - 0.06) / 2 + 0.03, 0);
+  const doorPanel = box(1.52, 2.22, 0.09, woodDoorMat, doorGroup, DOOR_HOLE_W / 2 + 0.03, 1.11, 0);   // hardcoded size — slightly wider/taller than the hole so no slits show around it (bottom edge flush with the ground)
   // little wooden handle knob on the right edge of the panel
-  sphere(0.055, 10, 8, M(0xffd23f, { roughness: .35, metalness: .65 }), doorGroup, DOOR_W - 0.16, 1.02, 0.07);
+  sphere(0.055, 10, 8, M(0xffd23f, { roughness: .35, metalness: .65 }), doorGroup, DOOR_HOLE_W - 0.16, 1.02, 0.07);
 
-  // back wall window (big)
-  frameAround(0, (WIN_BOTTOM + WIN_TOP) / 2, -1.5, 2.60, WIN_TOP - WIN_BOTTOM, 'z');
-  glassPane(0, (WIN_BOTTOM + WIN_TOP) / 2, -1.5, 2.60, WIN_TOP - WIN_BOTTOM, 'z');
+  // back wall window (big) — frame sits inside the hole; glass spans exactly the hole so it never overlaps the wall
+  frameAround(0, (WIN_HOLE_BOTTOM + WIN_HOLE_TOP) / 2, -1.5, 2.50, WIN_TOP - WIN_BOTTOM, 'z');   // frames stay at current size — holes shrink around them
+  glassPane(0, (WIN_HOLE_BOTTOM + WIN_HOLE_TOP) / 2, -1.5, WIN_HOLE_W_BACK, WIN_HOLE_TOP - WIN_HOLE_BOTTOM, 'z');
 
-  // left & right wall windows (big)
+  // left & right wall windows (big) — same: frame inside the hole, glass exactly hole-sized
   for (const side of [-1, 1]) {
     const x = side * 1.8;
-    frameAround(x, (WIN_BOTTOM + WIN_TOP) / 2, 0, 2.10, WIN_TOP - WIN_BOTTOM, 'x');
-    glassPane(x, (WIN_BOTTOM + WIN_TOP) / 2, 0, 2.10, WIN_TOP - WIN_BOTTOM, 'x');
+    frameAround(x, (WIN_HOLE_BOTTOM + WIN_HOLE_TOP) / 2, 0, 2.02, WIN_TOP - WIN_BOTTOM, 'x');   // frames stay at current size — holes shrink around them
+    glassPane(x, (WIN_HOLE_BOTTOM + WIN_HOLE_TOP) / 2, 0, WIN_HOLE_W_SIDE, WIN_HOLE_TOP - WIN_HOLE_BOTTOM, 'x');
   }
 
   // interior floor so the little girl has something to stand on inside
@@ -603,54 +617,54 @@
   shadowed(car);
 
   // ---------------- the chicken (usually naps by the doorstep, but wanders around sometimes) ----------------
-  const cat = new THREE.Group();
-  cat.position.set(-3.35, 0, -1.15);
-  world.add(cat);
-  cat.userData.label = 'A little chicken';
+  const chicken = new THREE.Group();
+  chicken.position.set(-3.35, 0, -1.15);
+  world.add(chicken);
+  chicken.userData.label = 'A little chicken';
   // scale the whole animal down so it reads as a small pet next to the house door
-  cat.scale.setScalar(0.58);
+  chicken.scale.setScalar(0.58);
 
   const bodyMat = M(0xfdf6e3, { roughness: .95 });        // cream body
   const wingMat = M(0xe8c98f, { roughness: .95 });         // tan wings / tail fan
   // round haunches + chest (sitting pose)
-  const haunch = sphere(0.42, 14, 10, bodyMat, cat, 0, 0.34, -0.05);
+  const haunch = sphere(0.42, 14, 10, bodyMat, chicken, 0, 0.34, -0.05);
   haunch.scale.set(1.15, 0.85, 1.25);
-  const chest = sphere(0.33, 14, 10, bodyMat, cat, 0, 0.62, 0.12);
+  const chest = sphere(0.33, 14, 10, bodyMat, chicken, 0, 0.62, 0.12);
   chest.scale.set(0.95, 1.15, 0.85);
   // tan wing ovals on the sides
-  const wingL = sphere(0.20, 10, 8, wingMat, cat, -0.30, 0.55, 0.05);
+  const wingL = sphere(0.20, 10, 8, wingMat, chicken, -0.30, 0.55, 0.05);
   wingL.scale.set(0.45, 1.15, 0.85);
-  const wingR = sphere(0.20, 10, 8, wingMat, cat, 0.30, 0.55, 0.05);
+  const wingR = sphere(0.20, 10, 8, wingMat, chicken, 0.30, 0.55, 0.05);
   wingR.scale.set(0.45, 1.15, 0.85);
   // head + red comb bumps on top
-  const head = sphere(0.34, 16, 12, bodyMat, cat, 0, 1.02, 0.10);
+  const head = sphere(0.34, 16, 12, bodyMat, chicken, 0, 1.02, 0.10);
   const combGeo = new THREE.SphereGeometry(0.09, 8, 6);
   for (let i = -1; i <= 1; i++) {
-    const bump = mesh(combGeo, M(0xe23b3b, { roughness: .7 }), cat, i * 0.13, 1.33 + Math.abs(i) * -0.03, 0.06);
+    const bump = mesh(combGeo, M(0xe23b3b, { roughness: .7 }), chicken, i * 0.13, 1.33 + Math.abs(i) * -0.03, 0.06);
     bump.scale.set(1, 1.35, 1);
   }
   // orange cone beak pointing forward
-  const beak = mesh(new THREE.ConeGeometry(0.09, 0.22, 8), M(0xff9f2e, { roughness: .6 }), cat, 0, 0.98, 0.44);
+  const beak = mesh(new THREE.ConeGeometry(0.09, 0.22, 8), M(0xff9f2e, { roughness: .6 }), chicken, 0, 0.98, 0.44);
   beak.rotation.x = Math.PI / 2;
   // dark eyes
-  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), cat, -0.13, 1.08, 0.40);
-  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), cat, 0.13, 1.08, 0.40);
+  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), chicken, -0.13, 1.08, 0.40);
+  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), chicken, 0.13, 1.08, 0.40);
   // two legs + little feet resting on the ground
   const legMat = M(0xff9f2e, { roughness: .7 });
-  cyl(0.045, 0.05, 0.22, 8, legMat, cat, -0.16, 0.11, 0.18);
-  cyl(0.045, 0.05, 0.22, 8, legMat, cat, 0.16, 0.11, 0.18);
-  sphere(0.09, 8, 6, legMat, cat, -0.16, 0.03, 0.26);
-  sphere(0.09, 8, 6, legMat, cat, 0.16, 0.03, 0.26);
+  cyl(0.045, 0.05, 0.22, 8, legMat, chicken, -0.16, 0.11, 0.18);
+  cyl(0.045, 0.05, 0.22, 8, legMat, chicken, 0.16, 0.11, 0.18);
+  sphere(0.09, 8, 6, legMat, chicken, -0.16, 0.03, 0.26);
+  sphere(0.09, 8, 6, legMat, chicken, 0.16, 0.03, 0.26);
   // tail fan of cones on a pivot so it can wag
   const tailPivot = new THREE.Group();
   tailPivot.position.set(0, 0.42, -0.40);
-  cat.add(tailPivot);
+  chicken.add(tailPivot);
   for (let i = -1; i <= 1; i++) {
     const cone = mesh(new THREE.ConeGeometry(0.10, 0.55, 8), wingMat, tailPivot, i * 0.14, 0.18, -0.12);
     cone.rotation.x = -Math.PI / 2 + 0.35;   // point backwards and slightly up
     cone.rotation.z = i * 0.45;              // fan out sideways
   }
-  shadowed(cat);
+  shadowed(chicken);
 
   // little floating "Zzz" letters that drift up while the chicken is resting (sleepy pose)
   const zzzCanvas = document.createElement('canvas');
@@ -665,7 +679,7 @@
   for (let i = 0; i < 3; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: zzzTex, transparent: true, opacity: 0 }));
     sp.scale.setScalar(0.30 + i * 0.06);
-    cat.add(sp);
+    chicken.add(sp);
     zzzSprites.push(sp);
   }
 
@@ -690,9 +704,9 @@
   function spawnHeart(x, y, z) {
     const p = HEART_POOL[heartCursor]; heartCursor = (heartCursor + 1) % HEART_POOL.length;
     p.sp.visible = true;
-    p.startX = x !== undefined ? x : cat.position.x;   // floats up from the spot where she was petted
-    p.startY = y !== undefined ? y : cat.position.y + 1.15;   // just above the chicken's head
-    p.startZ = z !== undefined ? z : cat.position.z;
+    p.startX = x !== undefined ? x : chicken.position.x;   // floats up from the spot where she was petted
+    p.startY = y !== undefined ? y : chicken.position.y + 1.15;   // just above the chicken's head
+    p.startZ = z !== undefined ? z : chicken.position.z;
     p.maxLife = 1.6 + rand() * 0.5;
     p.life = p.maxLife;
     p.sp.material.opacity = 0.95;
@@ -792,6 +806,7 @@
 
   const girl = new THREE.Group();
   world.add(girl);
+  girl.scale.setScalar(0.9);                       // little smaller so she can wear a red cape
   girl.userData.label = 'You! A little girl with a blond braid';
 
   // legs (pivot at the hip so they can swing while walking)
@@ -880,6 +895,23 @@
   const cheekMat = M(0xf49aa6, { roughness: .9 });
   sphere(0.075, 8, 6, cheekMat, headGroup, -0.20, -0.09, 0.235);
   sphere(0.075, 8, 6, cheekMat, headGroup, 0.20, -0.09, 0.235);
+
+  // ----- red cape — drapes from the shoulders down her back (never over the head/hair) -----
+  const capePivot = new THREE.Group();
+  capePivot.position.set(0, 1.24, -0.30);           // attached at the neck / shoulder line, behind her
+  girl.add(capePivot);
+  const capeGeo = new THREE.PlaneGeometry(0.66, 0.95, 6, 10);
+  {
+    const pos = capeGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);                       // -0.475 .. +0.475
+      const k = (y + 0.475) / 0.95;                 // 0 at the hem → 1 at the shoulders
+      pos.setX(i, pos.getX(i) * (1.18 - 0.38 * k)); // wider at the hem than at the neck
+      pos.setZ(i, -(1 - k) * 0.20);                 // bottom edge flares backward so it reads as flowing
+    }
+    capeGeo.computeVertexNormals();
+  }
+  mesh(capeGeo, M(0xd21f3c, { roughness: .8, side: THREE.DoubleSide }), capePivot, 0, -0.475, -0.05);
 
   shadowed(girl);
 
@@ -1079,14 +1111,14 @@
   // segments so the girl can walk through the open doorway while every other wall still blocks her.
   const HOUSE_X = -4.8, HOUSE_Z = -3.6;                       // world position of the house centre
   const houseWalls = [
-    { ax: HOUSE_X - 1.8, az: HOUSE_Z + 1.5, bx: HOUSE_X - DOOR_W / 2, bz: HOUSE_Z + 1.5 },   // front-left of the doorway
-    { ax: HOUSE_X + DOOR_W / 2, az: HOUSE_Z + 1.5, bx: HOUSE_X + 1.8, bz: HOUSE_Z + 1.5 },     // front-right of the doorway
+    { ax: HOUSE_X - 1.8, az: HOUSE_Z + 1.5, bx: HOUSE_X - DOOR_HOLE_W / 2, bz: HOUSE_Z + 1.5 },   // front-left of the doorway
+    { ax: HOUSE_X + DOOR_HOLE_W / 2, az: HOUSE_Z + 1.5, bx: HOUSE_X + 1.8, bz: HOUSE_Z + 1.5 },     // front-right of the doorway
     { ax: HOUSE_X - 1.8, az: HOUSE_Z - 1.5, bx: HOUSE_X + 1.8, bz: HOUSE_Z - 1.5 },           // back wall (full width)
     { ax: HOUSE_X - 1.8, az: HOUSE_Z - 1.5, bx: HOUSE_X - 1.8, bz: HOUSE_Z + 1.5 },            // left wall
     { ax: HOUSE_X + 1.8, az: HOUSE_Z - 1.5, bx: HOUSE_X + 1.8, bz: HOUSE_Z + 1.5 }             // right wall
   ];
   // An invisible barrier across the doorway — blocks walking movement while the door is shut (an open one lets her through).
-  const doorBarrier = { ax: HOUSE_X - DOOR_W / 2, az: HOUSE_Z + 1.5, bx: HOUSE_X + DOOR_W / 2, bz: HOUSE_Z + 1.5 };
+  const doorBarrier = { ax: HOUSE_X - DOOR_HOLE_W / 2, az: HOUSE_Z + 1.5, bx: HOUSE_X + DOOR_HOLE_W / 2, bz: HOUSE_Z + 1.5 };
 
   // Push a point out of a line segment (circle vs. segment) — returns the corrected [x, z] or null.
   function collideSegment(px, pz, seg, radius) {
@@ -1110,26 +1142,29 @@
   }
 
   // ---------------- collision circles (keep you on the island & out of things) ----------------
-  const catCollider = { x: -3.35, z: -1.15, r: 0.55, followCat: true };   // cat — you can walk up to it but not through
+  const chickenCollider = { x: -3.35, z: -1.15, r: 0.55, followChicken: true };   // chicken — you can walk up to it but not through
   const carCollider = { x: -1.9, z: 7.4, r: 1.15, followCar: true };        // car body (approx) — synced from carState each frame
   const colliders = [
     { x: 3.1, z: -6.4, r: 1.30 },     // tree trunk
     { x: MAILBOX_X, z: MAILBOX_Z, r: 0.30 },   // mailbox post
     carCollider,                       // car body (approx)
-    catCollider
+    chickenCollider
   ];
 
   // ---------------- the chicken wanders around from time to time ----------------
-  const catHome = new THREE.Vector3(-3.35, 0, -1.15);   // where it usually naps by the doorstep
-  let catState = 'idle';            // 'idle' (resting) or 'walk' (heading to a chosen spot)
-  let catTimer = 1.2 + rand() * 1.8;     // time until it decides to move again
-  const catTarget = new THREE.Vector3(catHome.x, 0, catHome.z);
-  let catWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
+  const chickenHome = new THREE.Vector3(-3.35, 0, -1.15);   // where it usually naps by the doorstep
+  let chickenState = 'idle';            // 'idle' (resting) or 'walk' (heading to a chosen spot)
+  let chickenFollow = false;            // true while she is inside the house with an open door — the little chicken follows her in
+  let chickenInHouseSince = null;       // timestamp when the chicken entered the house with an open door — if the door isn't closed within 5 s it leaves through the open doorway
+  let chickenWalkElapsed = 0;           // time spent walking toward the current target — aborts a stuck walk (e.g. door shut mid-walk)
+  let chickenTimer = 1.2 + rand() * 1.8;     // time until it decides to move again
+  const chickenTarget = new THREE.Vector3(chickenHome.x, 0, chickenHome.z);
+  let chickenWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
 
   // Obstacles the chicken must avoid: every wall segment of the house plus the tree trunk and car body.
-  function catObstacles() {
+  function chickenObstacles() {
     // a shut door blocks the animals from entering/exiting through the doorway — an open one lets them pass
-    return [...houseWalls, ...colliders.filter(c => !c.followCat && !c.followOzzy), ...aliveFenceSegments(), ...(doorOpen ? [] : [doorBarrier])];
+    return [...houseWalls, ...colliders.filter(c => !c.followChicken && !c.followOzzy), ...aliveFenceSegments(), ...(doorOpen ? [] : [doorBarrier])];
   }
 
   // A straight line from a to b is clear of the girl if no sampled point (excluding the very start) comes within ~4.5 m of her —
@@ -1149,7 +1184,7 @@
     for (let i = 1; i <= 8; i++) {                       // skip t=0 — the start point is allowed to be close by
       const t = i / 8;
       const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
-      for (const o of catObstacles()) {
+      for (const o of chickenObstacles()) {
         if (o.ax !== undefined) {                       // wall segment — use the same circle-vs-segment test as the girl
           const hit = collideSegment(x, z, o, 0.30);
           if (hit) return false;
@@ -1161,10 +1196,10 @@
     return true;
   }
 
-  // Push a cat out of walls / fence segments / circular obstacles — same approach as the girl's collision response
-  function pushCatOut(catGroup, isOzzy) {
+  // Push an animal (chicken or Ozzy) out of walls / fence segments / circular obstacles — same approach as the girl's collision response
+  function pushPetOut(petGroup, isOzzy) {
     const radius = 0.30;                       // body radius used for wall/fence tests (matches pathClear)
-    let px = catGroup.position.x, pz = catGroup.position.z;
+    let px = petGroup.position.x, pz = petGroup.position.z;
     for (const w of houseWalls) {
       const hit = collideSegment(px, pz, w, radius);
       if (hit) { px = hit[0]; pz = hit[1]; }
@@ -1189,7 +1224,7 @@
       }
     }
     // the other pet is an obstacle too — keep them from overlapping each other
-    const other = isOzzy ? catCollider : ozzyCollider;
+    const other = isOzzy ? chickenCollider : ozzyCollider;
     if (other) {
       const dx = px - other.x, dz = pz - other.z;
       const d = Math.hypot(dx, dz);
@@ -1198,20 +1233,22 @@
         px = other.x + dx * s; pz = other.z + dz * s;
       }
     }
-    catGroup.position.x = px; catGroup.position.z = pz;
+    petGroup.position.x = px; petGroup.position.z = pz;
   }
 
-  function pickCatTarget() {
+  function pickChickenTarget() {
+    // shut door + chicken inside the house — nowhere sensible to go; stay put and wait it out
+    if (!doorOpen && Math.abs(chicken.position.x - HOUSE_X) < 1.9 && Math.abs(chicken.position.z - HOUSE_Z) < 1.6) return null;
     for (let attempt = 0; attempt < 20; attempt++) {
       const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island
-      const tx = catHome.x + Math.cos(a) * r;
-      const tz = catHome.z + Math.sin(a) * r;
+      const tx = chickenHome.x + Math.cos(a) * r;
+      const tz = chickenHome.z + Math.sin(a) * r;
       if (Math.hypot(tx, tz) > 14.2) continue;           // stay on the island
       const dGirl = Math.hypot(tx - girlPos.x, tz - girlPos.z);
       if (petCount < 3 && dGirl < 4.5) continue;         // before being caught — don't wander close to her (no oscillation while she stands still)
       const cand = new THREE.Vector3(tx, 0, tz);
-      if (petCount < 3 && !pathClearOfGirl(cat.position, cand)) continue;   // before being caught — don't walk a path that passes close to her either
-      if (pathClear(cat.position, cand)) return cand;    // straight line must not clip obstacles
+      if (petCount < 3 && !pathClearOfGirl(chicken.position, cand)) continue;   // before being caught — don't walk a path that passes close to her either
+      if (pathClear(chicken.position, cand)) return cand;    // straight line must not clip obstacles
     }
     return null;                                       // nowhere sensible — stay put and try again later
   }
@@ -1247,7 +1284,7 @@
   function spawnEggNearChicken() {
     if (basketFull) return;               // no more eggs once the basket is full and the door is open
     const a = rand() * TAU, dist = 0.9 + rand() * 0.8;     // land 0.9–1.7 m from the chicken in a random direction
-    let ex = cat.position.x + Math.cos(a) * dist, ez = cat.position.z + Math.sin(a) * dist;
+    let ex = chicken.position.x + Math.cos(a) * dist, ez = chicken.position.z + Math.sin(a) * dist;
     const rr = Math.hypot(ex, ez); if (rr > 14.2) { const s = 14.2 / rr; ex *= s; ez *= s; }   // keep the landing spot on the island
     const g = makeEggMesh();
     g.position.set(ex, 0, ez);
@@ -1420,6 +1457,7 @@
   let ozzyWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
   let ozzyFreed = false;                        // true once every fence segment is destroyed — he wanders freely now
   let ozzyOnHead = null;                       // { t, dur, fromX, fromZ, heartTimer } while he rides on her head (null otherwise)
+  let ozzyFollow = false;                        // true while she is inside the house with an open door — Ozzy follows her in (only once he's free)
 
   const ozzyCollider = { x: OZZY_HOME.x, z: OZZY_HOME.z, r: 0.55, followOzzy: true };   // you can walk up to him but not through
   colliders.push(ozzyCollider);
@@ -1446,6 +1484,12 @@
   }
 
   function pickOzzyTarget() {
+    // inside the house — stay in the middle of the room instead of wandering around
+    if (Math.abs(ozzy.position.x - HOUSE_X) < 1.9 && Math.abs(ozzy.position.z - HOUSE_Z) < 1.6) {
+      const cand = new THREE.Vector3(HOUSE_X + (rand() - 0.5) * 0.8, 0, HOUSE_Z + (rand() - 0.5) * 0.8);
+      if (ozzyPathClear(ozzy.position, cand)) return cand;   // straight line must not clip obstacles — inside the room it won't
+      return new THREE.Vector3(HOUSE_X, 0, HOUSE_Z);    // fall back to the exact center
+    }
     for (let attempt = 0; attempt < 20; attempt++) {
       let tx, tz;
       if (ozzyFreed) {                                     // free — wander the whole island like a normal cat
@@ -1499,7 +1543,26 @@
       }
       return;                                       // skip the normal wander logic while he rides on her head
     }
-    if (ozzyState === 'idle' || ozzyState === 'rest') {
+    // ----- follow mode — when she is inside the house with an open door (and Ozzy is free) he follows her in -----
+    if (ozzyFollow && !ozzyOnHead) {
+      const dxF = girlPos.x - ozzy.position.x, dzF = girlPos.z - ozzy.position.z;
+      const dF = Math.hypot(dxF, dzF);
+      const girlInsideHouseNow = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;   // recompute inline — girlInsideHouse is defined in update(), not here
+      if (dF < 0.55 || !girlInsideHouseNow || !doorOpen) {       // reached her / she left the house / door shut — stop following and settle down
+        ozzyFollow = false;
+        ozzyState = 'rest'; ozzyTimer = 1 + rand() * 2;
+      } else {
+        const stepF = Math.min(dF, 3.4 * dt);                     // a bit faster than the wander speed so it catches up to her
+        ozzy.position.x += (dxF / dF) * stepF;
+        ozzy.position.z += (dzF / dF) * stepF;
+        pushPetOut(ozzy, true);                       // keep him out of walls / fences — same as the wander movement
+        const rr = Math.hypot(ozzy.position.x, ozzy.position.z);
+        if (rr > 14.0) { const s = 14.0 / rr; ozzy.position.x *= s; ozzy.position.z *= s; }
+        ozzy.rotation.y = damp(ozzy.rotation.y, Math.atan2(dxF, dzF), 8, dt);
+        ozzyWalkPhase += dt * 2.6;                       // keep the walk cycle in sync (same as wander)
+        ozzyState = 'walk';
+      }
+    } else if (ozzyState === 'idle' || ozzyState === 'rest') {
       ozzyTimer -= dt;
       if (ozzyTimer <= 0) {
         const target = pickOzzyTarget();
@@ -1516,7 +1579,7 @@
         const moveStep = Math.min(d, 2.6 * dt);                     // slow wander speed — same as the little chicken
         ozzy.position.x += (dx / d) * moveStep;
         ozzy.position.z += (dz / d) * moveStep;
-        pushCatOut(ozzy, true);                       // keep him out of walls / fences / obstacles — same as the little chicken
+        pushPetOut(ozzy, true);                       // keep him out of walls / fences / obstacles — same as the little chicken
         const rr = Math.hypot(ozzy.position.x, ozzy.position.z);   // keep him on the island
         if (rr > 14.0) { const s = 14.0 / rr; ozzy.position.x *= s; ozzy.position.z *= s; }
         ozzy.rotation.y = damp(ozzy.rotation.y, Math.atan2(dx, dz), 8, dt);
@@ -1538,11 +1601,12 @@
     seg.alive = false;
     seg.group.visible = false;                       // the segment is gone — no more collision, no more mesh
     playSound('fence-break', 0.9);                   // splintering wood as the fence gives way
+    playSound('fence-break', 0.9);                   // second layer — volume clamps at 1.0 so a single call can't get louder
     if (!ozzyFreed) {                       // one destroyed segment frees him — he wanders freely now
       ozzyFreed = true;
       playSound('win', 1.0);                          // the winning fanfare when Ozzy is free
       showMessage('Ozzy is free now!', 3600, true);   // double size + a few flashes so it really stands out
-      if (NIGHT && !transitionStarted) setTimeout(() => startTransition('day'), 3000);   // night game finished — let the message show, then fade to black and reload as day
+      // no transition here — the night→day fade happens later, once she and Ozzy are settled in the house with the door shut (see the main loop)
     }
   }
 
@@ -1565,9 +1629,9 @@
   const MOVING_DELAY = 0.6;             // seconds of steady movement before the camera starts swinging around her
   const FOLLOW_DEADZONE = 0.15;         // radians — ignore tiny heading differences so the camera doesn't micro-jitter while she walks straight
   let stableInputAngle = null;           // screen-space direction of travel when steady movement began — used to detect turns robustly (camera rotation must not reset it)
-  const ATTRACT_SPEED = 0.127;         // radians per second — how fast the attract-mode camera swings around (15% quicker)
+  const ATTRACT_SPEED = 0.254;         // radians per second — doubled so the auto-rotation to the furthest point is twice as fast
   const ATTRACT_DELAY = 0.3;           // seconds of no input before the attract-mode auto-rotation starts
-  const CENTER_RADIUS = 16 / 3;        // center circle — 1/3 of the planet's diameter → radius R/3 (R = 16)
+  const CENTER_RADIUS = 8 / 3;         // center circle — half the previous diameter → radius R/6 (R = 16)
   let stillSinceCenter = -1;           // game time when she started standing still inside the center circle — reset on any activity or movement
   let attractDir = 1;                  // current loop direction — flips each time the center-circle loop starts
   let wasLooping = false;              // whether the center-circle loop is running this frame (used to detect a fresh start)
@@ -1576,15 +1640,11 @@
   const Sound = { muted: false, unlocked: false };   // audio can only start after a user gesture — see unlockAudio()
   let beeSoundEl = null;                        // looping humming element (proximity to the flying creatures)
   let engineSoundEl = null;                     // looping car engine hum while driving
-  function makeAudio(name) {                    // OGG first (Chrome/Edge/Firefox), WAV fallback for Safari/iOS
-    const el = new Audio();
-    const s1 = document.createElement('source'); s1.src = 'sounds/' + name + '.ogg'; s1.type = 'audio/ogg';
-    const s2 = document.createElement('source'); s2.src = 'sounds/' + name + '.wav'; s2.type = 'audio/wav';
-    el.appendChild(s1); el.appendChild(s2);
-    return el;
+  function makeAudio(name) {                    // MP3 only (universal — Chrome/Edge/Firefox AND Safari/iOS)
+    return new Audio('sounds/' + name + '.mp3');
   }
   // ----- pooled one-shot sounds — reuse a few Audio elements per name instead of creating new ones every call -----
-  const SOUND_NAMES = ['apple-nom', 'bee', 'birds-ambient', 'car-engine', 'car-honk', 'cat', 'chicken', 'chicken-crazy',
+  const SOUND_NAMES = ['apple-nom', 'bee', 'birds-ambient', 'car-engine', 'car-honk', 'chicken', 'chicken', 'chicken-crazy',
     'crickets', 'door', 'fence-break', 'firefly', 'interact', 'jump', 'press', 'steps', 'win'];
   const soundPool = {};                       // name -> array of reused Audio elements (round-robin)
   const poolCursor = {};                      // name -> next index in the round-robin
@@ -1628,7 +1688,7 @@
     for (const b of bees) { const d = Math.hypot(b.pos.x - girlPos.x, b.pos.z - girlPos.z); if (d < dMin) dMin = d; }
     if (dMin < 2) {
       if (!beeSoundEl) { try { beeSoundEl = makeAudio(NIGHT ? 'firefly' : 'bee'); beeSoundEl.loop = true; } catch (e) { beeSoundEl = null; return; } }
-      const vol = clamp(0.25 * (1 - dMin / 2), 0.04, 0.25);   // same proximity curve in both modes
+      const vol = clamp(0.28 * (1 - dMin / 2), 0.04, 0.28);   // same proximity curve in both modes
       if (Math.abs(beeSoundEl.volume - vol) > 0.02) beeSoundEl.volume = vol;
       if (beeSoundEl.paused) beeSoundEl.play().catch(() => {});
     } else {
@@ -1730,13 +1790,7 @@
       showMessage(`You picked up an egg! (${eggsInHand} in hand)`, 2200);
       return;
     }
-    // then — a nearby apple? eat it and show the "Nom" balloons
-    let bestApple = null, bestD = Infinity;
-    for (const a of apples) {
-      const d = Math.hypot(girlPos.x - a.group.position.x, girlPos.z - a.group.position.z);
-      if (d < 1.5 && d < bestD) { bestApple = a; bestD = d; }
-    }
-    if (bestApple) { eatApple(bestApple); return; }
+    // (apples are eaten automatically when you walk over them — no interaction button needed)
     // then — carrying eggs and near the basket? put one in (five → it lowers and opens the door)
     const dBasket = Math.hypot(girlPos.x - BASKET_X, girlPos.z - BASKET_Z);
     if (eggsInHand > 0 && !basketFull && dBasket < 1.7) {
@@ -1790,10 +1844,10 @@
       showMessage('Purr… the little grey cat is very happy!', 2600);
       return;
     }
-    const dCat = Math.hypot(girlPos.x - cat.position.x, girlPos.z - cat.position.z);
-    if (dCat < 2.6) {                                       // near the chicken → pet it (every catch drops an egg)
+    const dChicken = Math.hypot(girlPos.x - chicken.position.x, girlPos.z - chicken.position.z);
+    if (dChicken < 2.6) {                                       // near the chicken → pet it (every catch drops an egg)
       petCount++;
-      playSound('chicken-crazy', 0.85);   // every catch clucks crazier — the calm cluck comes from the occasional timer below
+      playSound('chicken-crazy', 1.0);    // every catch clucks crazier — the calm cluck comes from the occasional timer below
       showMessage(petCount === 3 ? 'Chirp… the little chicken is very happy! It no longer runs away!' : 'Chirp… the little chicken is very happy! 🐔', 2600);
       petTimer = 1.4; spawnHeart();
       spawnEggNearChicken();                     // every catch drops an egg (unless the basket is already full)
@@ -1803,7 +1857,7 @@
   // ----- single entry point for the Shift key / interact button (works in every state) -----
   function handleInteractKey() {
     markActive();
-    playSound('press', 0.5);                       // soft click on every action-button press — even with nothing nearby
+    playSound('press', 0.5);                       // soft click on every action-button press — plays in full now that the file is trimmed
     if (carMode) { hopOutOfCar(); return; }                  // in the car → get out next to it
     tryInteract();
   }
@@ -1870,7 +1924,7 @@
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObjects([house, tree, car, cat, ozzy, girl, ...bees.map(b => b.group)], true);
+    const hits = raycaster.intersectObjects([house, tree, car, chicken, ozzy, girl, ...bees.map(b => b.group)], true);
     if (hits.length) {
       let o = hits[0].object;
       while (o && !o.userData.label) o = o.parent;
@@ -1989,12 +2043,11 @@
     const idx = apples.indexOf(apple);
     if (idx >= 0) apples.splice(idx, 1);
     world.remove(apple.group);
-    queueNomBalloons();                                     // three "Nom" balloons pop up quickly
+    queueNomBalloons();                                     // three "Yum" balloons pop up quickly
     boostTime = Math.min(30, boostTime + 10);                  // each apple gives 10s of moving speed (capped at 30s total)
-    showMessage('You eat the apple — yum!', 1800);
   }
 
-  // ---------------- "Nom" speech-bubble balloons (spawned when you eat an apple) ----------------
+  // ---------------- "Yum" speech-bubble balloons (spawned when you eat an apple) ----------------
   const nomCanvas = document.createElement('canvas');
   nomCanvas.width = 128; nomCanvas.height = 96;
   {
@@ -2016,7 +2069,7 @@
     ctx.fillStyle = '#2c3a4d';
     ctx.font = 'bold 32px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('Nom', 64, 36);
+    ctx.fillText('Yum', 64, 36);
   }
   const nomTex = new THREE.CanvasTexture(nomCanvas);
   const NOM_POOL = [];
@@ -2028,7 +2081,7 @@
     NOM_POOL.push({ sp: sp, life: 0, maxLife: 1, startX: 0, startY: 0, startZ: 0 });
   }
   let nomCursor = 0;
-  let nomQueue = 0;                       // Nom balloons still to spawn (3 per apple eaten)
+  let nomQueue = 0;                       // Yum balloons still to spawn (3 per apple eaten)
   let nomTimer = 0;
 
   function queueNomBalloons() {
@@ -2036,7 +2089,7 @@
     if (nomTimer <= 0) nomTimer = 0.01;   // first one pops up almost immediately — quick succession
   }
   function spawnNomBalloon() {
-    playSound('apple-nom', 1.0);                        // one "nom" per balloon — three quick bites (slightly louder)
+    playSound('apple-nom', 1.0);                        // one "yum" per balloon — three quick bites (slightly louder)
     const p = NOM_POOL[nomCursor]; nomCursor = (nomCursor + 1) % NOM_POOL.length;
     p.sp.visible = true;
     p.startX = girlPos.x + (rand() - 0.5) * 0.35;        // floats up from where she stands
@@ -2098,10 +2151,13 @@
     mailbox.userData.label = 'A little mailbox';
     for (const s of fenceSegments) { s.alive = true; s.group.visible = true; }   // the fence is back up — Ozzy locked in again
     ozzyFreed = false;                                      // he is not free yet
-    ozzyOnHead = null; catHop = null; cat.position.y = 0; petTimer = 0; houseStayTimer = 0;   // no ride on her head, no mid-hop arc and no half-finished house stay left over from the last run
-    catState = 'idle'; catTimer = 1.2 + rand() * 1.8;     // the chicken naps by the doorstep again
-    catTarget.set(catHome.x, 0, catHome.z);
-    cat.position.set(catHome.x, 0, catHome.z);
+    ozzyOnHead = null; chickenHop = null; chicken.position.y = 0; petTimer = 0; houseStayTimer = 0; ozzyStayTimer = 0;   // no ride on her head, no mid-hop arc and no half-finished house stay left over from the last run
+    chickenState = 'idle'; chickenTimer = 1.2 + rand() * 1.8;     // the chicken naps by the doorstep again
+    chickenFollow = false;                               // no half-finished follow left over from the last run
+    ozzyFollow = false;                              // same for Ozzy — he must not be mid-follow when the game resets
+    chickenInHouseSince = null; chickenWalkElapsed = 0;      // no half-finished house stay or stuck walk left over from the last run
+    chickenTarget.set(chickenHome.x, 0, chickenHome.z);
+    chicken.position.set(chickenHome.x, 0, chickenHome.z);
     ozzyState = 'idle'; ozzyTimer = 1.2 + rand() * 1.8;     // he naps by the house again
     ozzyTarget.set(OZZY_HOME.x, 0, OZZY_HOME.z);
     ozzy.position.set(OZZY_HOME.x, 0, OZZY_HOME.z);
@@ -2109,7 +2165,7 @@
     joyActive = false; joyVec.x = 0; joyVec.y = 0;                       // clear any held stick deflection
     const joyKnobEl = document.getElementById('joyKnob'); if (joyKnobEl) joyKnobEl.style.transform = 'translate(0px, 0px)';
     walkedDistance = 0; hudHidden = true; if (cardEl) cardEl.classList.add('hidden');   // stays hidden like at the start — press H to bring it back
-    // clear any fallen apples and pending Nom balloons — back to the beginning of the adventure
+    // clear any fallen apples and pending Yum balloons — back to the beginning of the adventure
     for (const a of apples) world.remove(a.group);
     apples.length = 0;
     nomQueue = 0; nomTimer = 0;
@@ -2132,8 +2188,9 @@
   // ---------------- animation loop ----------------
   const clock = new THREE.Clock();
   let petTimer = 0;
-  let catHop = null;                       // mid-hop arc state (null when not hopping) — the rim jump over/past the girl
-  let houseStayTimer = 0;                  // continuous seconds spent with girl + chicken inside the house footprint — triggers the day→night transition
+  let chickenHop = null;                       // mid-hop arc state (null when not hopping) — the rim jump over/past the girl
+  let houseStayTimer = 0;                  // continuous seconds spent inside the house with the door shut — triggers the day→night transition
+  let ozzyStayTimer = 0;                   // same pattern for night → day — girl AND Ozzy settled in the house with the door shut
   // ----- occasional ambient sounds — one ambient call every ~12–26 s (birds by day, crickets at night), a calm chicken cluck now and then, an Ozzy meow sometimes -----
   let birdsTimer = 6 + rand() * 8;            // first ambient call after a few seconds of gameplay
   let calmChickenTimer = 9 + rand() * 11;      // next calm chicken cluck in ~9–20 s
@@ -2145,28 +2202,51 @@
     // ----- apple boost countdown — each eaten apple adds 10s of moving speed (capped at 30s total) -----
     if (boostTime > 0) boostTime = Math.max(0, boostTime - dt);
 
+    // ----- start following her in whenever she is inside the house with an open door — same footprint test as the transition below -----
+    const girlInsideHouse = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;
+    if (girlInsideHouse && doorOpen && !chickenHop) chickenFollow = true;
+    if (girlInsideHouse && doorOpen && !ozzyOnHead && ozzyFreed) ozzyFollow = true;   // Ozzy follows her in too — but only once he's free (a locked Ozzy must not follow her into the house)
+
+    // ----- auto-leave timer: once the chicken is inside the house with an open door, if the door isn't closed within 5 s it leaves through the open doorway -----
+    const chickenInsideFootprint = Math.abs(chicken.position.x - HOUSE_X) < 1.9 && Math.abs(chicken.position.z - HOUSE_Z) < 1.6;
+    if (chickenInsideFootprint && doorOpen) {
+      if (chickenInHouseSince === null) chickenInHouseSince = nowSec;
+      else if (nowSec - chickenInHouseSince > 5) {
+        // too long — the chicken leaves through the open doorway, straight out in front of it
+        chickenFollow = false;
+        const outX = HOUSE_X + (rand() - 0.5) * 1.2;                       // just outside the door, on the path side
+        const outZ = HOUSE_Z + 2.6 + rand() * 1.5;
+        chickenTarget.set(outX, 0, outZ);
+        chickenState = 'walk';
+        chickenWalkElapsed = 0;                                               // reset the stuck guard for the new target
+        chickenInHouseSince = null;                                             // reset — it will re-enter the timer if it goes back in
+      }
+    } else {
+      chickenInHouseSince = null;                                               // outside or door shut — no timer running
+    }
+
     // ----- the chicken runs from you until it has been petted three times — apple boost is needed to catch it -----
-    let catFleeing = false;                       // declared here so the animation section below can see it
-    if (catHop) {
+    let chickenFleeing = false;                       // declared here so the animation section below can see it
+    if (chickenHop) {
       // mid-hop — arc over/past the girl instead of clamping at the rim
-      catFleeing = true;
-      catHop.t += dt / catHop.dur;
-      const k = Math.min(1, catHop.t);
-      cat.position.x = lerp(catHop.fromX, catHop.toX, k);
-      cat.position.z = lerp(catHop.fromZ, catHop.toZ, k);
-      cat.position.y = Math.sin(k * Math.PI) * 1.6;                       // little arc over the grass
-      const dxh = catHop.toX - catHop.fromX, dzh = catHop.toZ - catHop.fromZ;
-      if (Math.hypot(dxh, dzh) > 0.01) cat.rotation.y = damp(cat.rotation.y, Math.atan2(dxh, dzh), 10, dt);
+      chickenFleeing = true;
+      chickenHop.t += dt / chickenHop.dur;
+      const k = Math.min(1, chickenHop.t);
+      chicken.position.x = lerp(chickenHop.fromX, chickenHop.toX, k);
+      chicken.position.z = lerp(chickenHop.fromZ, chickenHop.toZ, k);
+      chicken.position.y = Math.sin(k * Math.PI) * 1.6;                       // little arc over the grass
+      const dxh = chickenHop.toX - chickenHop.fromX, dzh = chickenHop.toZ - chickenHop.fromZ;
+      if (Math.hypot(dxh, dzh) > 0.01) chicken.rotation.y = damp(chicken.rotation.y, Math.atan2(dxh, dzh), 10, dt);
       if (k >= 1) {                               // hop complete — while in apple boost the chicken drops an egg too (same auto-drop as catching)
-        catHop = null; cat.position.y = 0;
+        chickenHop = null; chicken.position.y = 0;
         if (boostTime > 0 && !basketFull) spawnEggNearChicken();
       }
     } else if (petCount < 3) {
-      const fdx = cat.position.x - girlPos.x, fdz = cat.position.z - girlPos.z;
+      const fdx = chicken.position.x - girlPos.x, fdz = chicken.position.z - girlPos.z;
       const fd = Math.hypot(fdx, fdz);
       if (fd < 4.0 && fd > 1e-6) {                       // too close — run away faster than you can walk
-        catFleeing = true;
-        const rrNow = Math.hypot(cat.position.x, cat.position.z);
+        chickenFleeing = true;
+        const rrNow = Math.hypot(chicken.position.x, chicken.position.z);
         let doHop = false;
         if (rrNow > 13.2) {                              // backed against the rim — leap over/past the girl instead of clamping at the edge
           const dirX = -fdx / fd, dirZ = -fdz / fd;      // toward the girl (and past her into the island interior)
@@ -2174,62 +2254,81 @@
           const rrT = Math.hypot(toX, toZ); if (rrT > 14.0) { const s = 14.0 / rrT; toX *= s; toZ *= s; }
           // don't hop into the fenced area while any segment is alive — fall back to normal flee movement instead
           const inFence = aliveFenceSegments().length > 0 && toX > FENCE_MIN_X - 0.3 && toX < FENCE_MAX_X + 0.3 && toZ > FENCE_MIN_Z - 0.3 && toZ < FENCE_MAX_Z + 0.3;
-          if (!inFence) {
-            catHop = { t: 0, dur: 0.55, fromX: cat.position.x, fromZ: cat.position.z, toX: toX, toZ: toZ };
-            playSound('chicken-crazy', 0.7);   // the chicken leaps over you — crazier clucks too
+          // don't hop into the house either — fall back to normal flee movement instead
+          const inHouse = Math.abs(toX - HOUSE_X) < 2.15 && Math.abs(toZ - HOUSE_Z) < 1.85;
+          if (!inFence && !inHouse) {
+            chickenHop = { t: 0, dur: 0.55, fromX: chicken.position.x, fromZ: chicken.position.z, toX: toX, toZ: toZ };
+            playSound('chicken-crazy', 1.0);   // the chicken leaps over you — crazier clucks too
             doHop = true;
           }
         }
         if (!doHop) {
           // normal flee movement — collision-aware so it slides around walls/fences instead of walking through them
-          cat.position.x += (fdx / fd) * 7.2 * dt;
-          cat.position.z += (fdz / fd) * 7.2 * dt;
-          pushCatOut(cat, false);
-          const rr = Math.hypot(cat.position.x, cat.position.z);   // keep it on the island
-          if (rr > 14.0) { const s = 14.0 / rr; cat.position.x *= s; cat.position.z *= s; }
-          cat.rotation.y = damp(cat.rotation.y, Math.atan2(fdx, fdz), 8, dt);
+          chicken.position.x += (fdx / fd) * 7.2 * dt;
+          chicken.position.z += (fdz / fd) * 7.2 * dt;
+          pushPetOut(chicken, false);
+          const rr = Math.hypot(chicken.position.x, chicken.position.z);   // keep it on the island
+          if (rr > 14.0) { const s = 14.0 / rr; chicken.position.x *= s; chicken.position.z *= s; }
+          chicken.rotation.y = damp(chicken.rotation.y, Math.atan2(fdx, fdz), 8, dt);
         }
       }
     }
 
-    // ----- chicken wanders around from time to time (before collision checks use its position) -----
-    if (!catFleeing && catState === 'idle') {
-      catTimer -= dt;
-      if (catTimer <= 0) {
-        const target = pickCatTarget();
-        if (target) { catTarget.copy(target); catState = 'walk'; }
-        else catTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
+    // ----- follow mode — when she is inside the house with an open door, the little chicken follows her in -----
+    if (chickenFollow && !chickenFleeing && !chickenHop) {
+      const dxF = girlPos.x - chicken.position.x, dzF = girlPos.z - chicken.position.z;
+      const dF = Math.hypot(dxF, dzF);
+      if (dF < 0.55 || !girlInsideHouse || !doorOpen) {       // reached her / she left the house / door shut — stop following and settle down
+        chickenFollow = false;
+        chickenState = 'rest'; chickenTimer = 1 + rand() * 2;
+      } else {
+        const stepF = Math.min(dF, 3.4 * dt);                 // a bit faster than the wander speed so it catches up to her
+        chicken.position.x += (dxF / dF) * stepF;
+        chicken.position.z += (dzF / dF) * stepF;
+        pushPetOut(chicken, false);                               // keep it out of walls / fences — same as the flee movement
+        const rr = Math.hypot(chicken.position.x, chicken.position.z);   // keep it on the island
+        if (rr > 14.0) { const s = 14.0 / rr; chicken.position.x *= s; chicken.position.z *= s; }
+        chicken.rotation.y = damp(chicken.rotation.y, Math.atan2(dxF, dzF), 8, dt);
       }
-    } else if (!catFleeing && catState === 'walk') {
-      const dx = catTarget.x - cat.position.x, dz = catTarget.z - cat.position.z;
+    } else if (!chickenFleeing && chickenState === 'idle') {
+      chickenTimer -= dt;
+      if (chickenTimer <= 0) {
+        const target = pickChickenTarget();
+        if (target) { chickenTarget.copy(target); chickenState = 'walk'; chickenWalkElapsed = 0; }
+        else chickenTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
+      }
+    } else if (!chickenFleeing && chickenState === 'walk') {
+      const dx = chickenTarget.x - chicken.position.x, dz = chickenTarget.z - chicken.position.z;
       const d = Math.hypot(dx, dz);
+      chickenWalkElapsed += dt;                                // abort if stuck for too long (e.g. door shut mid-walk)
+      if (chickenWalkElapsed > 8) { chickenState = 'rest'; chickenTimer = 1 + rand() * 2; chickenWalkElapsed = 0; }
       // before being caught — if she is close by (or the target leads her into range), abort and wait instead of walking toward/through her
-      if (petCount < 3 && Math.hypot(cat.position.x - girlPos.x, cat.position.z - girlPos.z) < 4.5) {
-        catState = 'idle';
-        catTimer = 0.8 + rand() * 1.2;                       // wait a moment, then pick a fresh target away from her
+      if (petCount < 3 && Math.hypot(chicken.position.x - girlPos.x, chicken.position.z - girlPos.z) < 4.5) {
+        chickenState = 'idle';
+        chickenTimer = 0.8 + rand() * 1.2;                       // wait a moment, then pick a fresh target away from her
       } else if (d < 0.12) {                                        // arrived — settle down and rest for a while
-        catState = 'rest';
-        catTimer = 1.5 + rand() * 2.5;
+        chickenState = 'rest';
+        chickenTimer = 1.5 + rand() * 2.5;
       } else {
         const moveStep = Math.min(d, 2.6 * dt);                     // slow wander speed
-        cat.position.x += (dx / d) * moveStep;
-        cat.position.z += (dz / d) * moveStep;
-        pushCatOut(cat, false);                       // keep him out of walls / fences / obstacles — same as the flee movement
-        const rr = Math.hypot(cat.position.x, cat.position.z);   // keep it on the island
-        if (rr > 14.0) { const s = 14.0 / rr; cat.position.x *= s; cat.position.z *= s; }
-        cat.rotation.y = damp(cat.rotation.y, Math.atan2(dx, dz), 8, dt);
+        chicken.position.x += (dx / d) * moveStep;
+        chicken.position.z += (dz / d) * moveStep;
+        pushPetOut(chicken, false);                       // keep it out of walls / fences / obstacles — same as the flee movement
+        const rr = Math.hypot(chicken.position.x, chicken.position.z);   // keep it on the island
+        if (rr > 14.0) { const s = 14.0 / rr; chicken.position.x *= s; chicken.position.z *= s; }
+        chicken.rotation.y = damp(chicken.rotation.y, Math.atan2(dx, dz), 8, dt);
       }
-    } else if (!catFleeing && catState === 'rest') {         // 'rest' — lie down and drift off to sleep
-      catTimer -= dt;
-      if (catTimer <= 0) {
-        const target = pickCatTarget();
-        if (target) { catTarget.copy(target); catState = 'walk'; }
-        else catTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
+    } else if (!chickenFleeing && chickenState === 'rest') {         // 'rest' — lie down and drift off to sleep
+      chickenTimer -= dt;
+      if (chickenTimer <= 0) {
+        const target = pickChickenTarget();
+        if (target) { chickenTarget.copy(target); chickenState = 'walk'; chickenWalkElapsed = 0; }
+        else chickenTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
       }
     }
-    // keep the collision circles glued to the moving cat and car so you can still walk up to them
-    catCollider.x = cat.position.x;
-    catCollider.z = cat.position.z;
+    // keep the collision circles glued to the moving chicken and car so you can still walk up to them
+    chickenCollider.x = chicken.position.x;
+    chickenCollider.z = chicken.position.z;
     carCollider.x = carState.x;
     carCollider.z = carState.z;
 
@@ -2280,7 +2379,7 @@
       // push the car out of the tree trunk and house walls (same segment test as the girl, bigger radius for its body)
       const carR = 1.15;
       for (const c of colliders) {
-        if (c === catCollider || c === carCollider || c === ozzyCollider) continue;   // don't push against the pets or itself
+        if (c === chickenCollider || c === carCollider || c === ozzyCollider) continue;   // don't push against the pets or itself
         const dx = carState.x - c.x, dz = carState.z - c.z;
         const d = Math.hypot(dx, dz);
         if (d < c.r + carR && d > 1e-6) {
@@ -2374,6 +2473,8 @@
     legR.pivot.rotation.x = -swing;
     armL.pivot.rotation.x = -swing * 0.8;
     armR.pivot.rotation.x = swing * 0.8;
+    // the red cape drifts gently behind her — more while she's moving, a soft constant backward tilt at rest
+    capePivot.rotation.x = 0.10 + Math.sin(walkPhase * 2) * 0.07 * movingAmount;
     // gentle body bob while walking + a tiny lean into the direction of travel
     girl.position.set(girlPos.x, girlPos.y + Math.abs(Math.sin(walkPhase)) * 0.05 * movingAmount, girlPos.z);
     let targetYaw = girl.rotation.y;
@@ -2382,24 +2483,24 @@
     girl.rotation.y = dampAngle(girl.rotation.y, targetYaw, 12, dt);
     headGroup.rotation.x = -Math.sin(walkPhase * 0.5) * 0.03 * movingAmount;
 
-    // ----- cat tail wag + happy hop when petted + sleepy pose while resting -----
-    const asleep = catState === 'rest' && !catFleeing;
-    const walking = catState === 'walk' || catFleeing;
-    if (walking) catWalkPhase += dt * 2.6;                       // accumulate a walk cycle so the bob stays in sync with movement
+    // ----- chicken tail wag + happy hop when petted + sleepy pose while resting -----
+    const asleep = chickenState === 'rest' && !chickenFleeing;
+    const walking = chickenState === 'walk' || chickenFleeing;
+    if (walking) chickenWalkPhase += dt * 2.6;                       // accumulate a walk cycle so the bob stays in sync with movement
     tailPivot.rotation.y = Math.sin(t * (asleep ? 1.2 : walking ? 4.5 : 2.6)) * (asleep ? 0.18 : 0.35);
-    if (catHop) {
-      // mid-hop — the arc owns cat.position.y, don't fight it with the damp or the pet hop
+    if (chickenHop) {
+      // mid-hop — the arc owns chicken.position.y, don't fight it with the damp or the pet hop
       tailPivot.rotation.z = damp(tailPivot.rotation.z, 0, 6, dt);
     } else if (petTimer > 0) {
       petTimer -= dt;
       const k = Math.max(0, petTimer / 1.4);
-      cat.position.y = Math.abs(Math.sin(t * 9)) * 0.22 * k;
+      chicken.position.y = Math.abs(Math.sin(t * 9)) * 0.22 * k;
       tailPivot.rotation.z = Math.sin(t * 12) * 0.5 * k;
     } else {
       // settle down into the grass while resting (a little lower and slightly tilted back),
       // or bob gently while walking so it reads as moving even when standing still-ish
-      const targetY = asleep ? -0.055 : walking ? Math.abs(Math.sin(catWalkPhase)) * 0.07 : 0;
-      cat.position.y = damp(cat.position.y, targetY, 8, dt);
+      const targetY = asleep ? -0.055 : walking ? Math.abs(Math.sin(chickenWalkPhase)) * 0.07 : 0;
+      chicken.position.y = damp(chicken.position.y, targetY, 8, dt);
       tailPivot.rotation.z = damp(tailPivot.rotation.z, 0, 6, dt);
     }
     // little "Zzz" letters drift up from the chicken while it is asleep
@@ -2457,7 +2558,7 @@
       if (birdsTimer <= 0) { playSound(NIGHT ? 'crickets' : 'birds-ambient', 0.3); birdsTimer = 12 + rand() * 14; }   // one short ambient call — not a constant loop
       calmChickenTimer -= dt;
       if (calmChickenTimer <= 0) {
-        if (!catFleeing && !catHop) playSound('chicken', 0.45);   // calm cluck — skipped while the chicken is running away or mid-hop
+        if (!chickenFleeing && !chickenHop) playSound('chicken', 0.45);   // calm cluck — skipped while the chicken is running away or mid-hop
         calmChickenTimer = 9 + rand() * 11;                       // next one in ~9–20 s
       }
       ozzyMeowTimer -= dt;
@@ -2469,6 +2570,14 @@
     updatePollen(dt);
     updateHearts(dt);
     updateApples(dt);
+    // ----- apples — walk over a landed one to eat it automatically (no interaction button needed) -----
+    if (!carMode) {
+      for (const a of [...apples]) {
+        if (a.t < 1) continue;                       // still falling — only landed apples can be eaten
+        const d = Math.hypot(girlPos.x - a.group.position.x, girlPos.z - a.group.position.z);
+        if (d < 1.1) { eatApple(a); break; }         // one per frame — the rest stay for later
+      }
+    }
     updateNomBalloons(dt);
 
     // ----- basket lowers on its ropes once it is full, then the wooden door swings open -----
@@ -2560,11 +2669,17 @@
     const inHouse = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;   // inside the house footprint — treated like the center circle so auto-rotation loops around her instead of swinging outside through the walls
     const inCenter = dCenter < CENTER_RADIUS || inHouse;
 
-    // ----- day → night transition — girl + chicken both inside the house footprint for 15 s continuously fades to black, then reloads as night -----
+    // ----- day → night transition — girl AND chicken inside the house with the door shut for 10 s continuously fades to black, then reloads as night -----
+    const chickenInsideHouse = Math.abs(chicken.position.x - HOUSE_X) < 1.9 && Math.abs(chicken.position.z - HOUSE_Z) < 1.6;   // same footprint test as the girl — both must be settled in the house
     if (!NIGHT && !transitionStarted) {
-      const catIn = Math.abs(cat.position.x - HOUSE_X) < 1.9 && Math.abs(cat.position.z - HOUSE_Z) < 1.6;   // the chicken is inside too — same footprint test as the girl
-      if (inHouse && catIn) houseStayTimer += dt; else houseStayTimer = 0;
-      if (houseStayTimer >= 15) startTransition('night');
+      if (inHouse && chickenInsideHouse && !doorOpen) houseStayTimer += dt; else houseStayTimer = 0;   // only counts while she is settled in the house with the door shut and the chicken beside her
+      if (houseStayTimer >= 10) startTransition('night');
+    }
+    // ----- night → day transition — girl AND Ozzy inside the house with the door shut for 10 s continuously fades to black, then reloads as day (same pattern as the day mode) -----
+    const ozzyInsideHouse = Math.abs(ozzy.position.x - HOUSE_X) < 1.9 && Math.abs(ozzy.position.z - HOUSE_Z) < 1.6;   // same footprint test as the girl — both must be settled in the house
+    if (NIGHT && ozzyFreed && !transitionStarted) {
+      if (inHouse && ozzyInsideHouse && !doorOpen) ozzyStayTimer += dt; else ozzyStayTimer = 0;   // only counts while she is settled in the house with the door shut and Ozzy beside her
+      if (ozzyStayTimer >= 10) startTransition('day');
     }
     if (inCenter && !moving && len === 0) {
       if (stillSinceCenter < 0) stillSinceCenter = t;                     // began standing still inside the center circle / house — start the timer

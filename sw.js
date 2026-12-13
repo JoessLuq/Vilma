@@ -1,8 +1,8 @@
-/* Vilma — service worker
+/* Vilma â€” service worker
    Caches the game's static files so it works offline once loaded. */
 // Bump this on every change to the game (each prompt/change = one version higher).
 // The cache name is derived from it, so installed PWAs re-precache fresh copies instead of serving stale content forever.
-const VERSION = 'v0.36';
+const VERSION = 'v0.45';
 const CACHE = 'vilma-' + VERSION;
 const ASSETS = [
   './index.html',
@@ -15,44 +15,25 @@ const ASSETS = [
   './planet-sphere-maskable192.png',
   './planet-sphere-maskable512.png',
   './apple-touch-icon.png',
-  // sounds (v0.21) — real recorded sounds, cached for offline use
-  './sounds/steps.ogg',
-  './sounds/jump.ogg',
-  './sounds/interact.ogg',
-  './sounds/bee.ogg',
-  './sounds/cat.ogg',
-  './sounds/chicken.ogg',
-  './sounds/chicken-crazy.ogg',
-  './sounds/car-engine.ogg',
-  './sounds/car-honk.ogg',
-  './sounds/door.ogg',
-  './sounds/apple-nom.ogg',
-  './sounds/press.ogg',
-  './sounds/fence-break.ogg',
-  './sounds/birds-ambient.ogg',
-  './sounds/win.ogg',
+  // sounds (v0.41) — MP3 only (universal: Chrome/Edge/Firefox AND Safari/iOS)
+  './sounds/steps.mp3',
+  './sounds/jump.mp3',
+  './sounds/interact.mp3',
+  './sounds/bee.mp3',
+  './sounds/cat.mp3',
+  './sounds/chicken.mp3',
+  './sounds/chicken-crazy.mp3',
+  './sounds/car-engine.mp3',
+  './sounds/car-honk.mp3',
+  './sounds/door.mp3',
+  './sounds/apple-nom.mp3',
+  './sounds/press.mp3',
+  './sounds/fence-break.mp3',
+  './sounds/birds-ambient.mp3',
+  './sounds/win.mp3',
   // night mode — fireflies and crickets (v0.33)
-  './sounds/firefly.ogg',
-  './sounds/crickets.ogg',
-  // WAV fallbacks for Safari/iOS (no OGG Vorbis support) — same files as .ogg but uncompressed
-  './sounds/steps.wav',
-  './sounds/jump.wav',
-  './sounds/interact.wav',
-  './sounds/bee.wav',
-  './sounds/cat.wav',
-  './sounds/chicken.wav',
-  './sounds/chicken-crazy.wav',
-  './sounds/car-engine.wav',
-  './sounds/car-honk.wav',
-  './sounds/door.wav',
-  './sounds/apple-nom.wav',
-  './sounds/press.wav',
-  './sounds/fence-break.wav',
-  './sounds/birds-ambient.wav',
-  './sounds/win.wav',
-  // night mode — fireflies and crickets (v0.33)
-  './sounds/firefly.wav',
-  './sounds/crickets.wav'
+  './sounds/firefly.mp3',
+  './sounds/crickets.mp3'
 ];
 
 self.addEventListener('install', event => {
