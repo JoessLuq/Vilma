@@ -169,14 +169,26 @@
     // NOTE: fog must be disabled on these materials — at distance ~170 they would otherwise be fully fogged out.
     const TREE_DIR = new THREE.Vector3(3.1, 0, -6.4).normalize();   // horizontal direction toward the tree
     const moonPos = new THREE.Vector3(TREE_DIR.x * 150, CELESTIAL_Y, TREE_DIR.z * 150);   // same height as the day sun — low over the big tree
-    // crescent moon — a thin pale sliver lit on the right (~1/6 of the disc) with a dark disc behind it, drawn once onto a canvas texture so it reads crisply at any distance (camera-facing sprite like the old sphere's look)
+    // proper crescent moon — a thin pale sliver on the right edge (tapered tips at top and bottom) over a much darker disc behind it, drawn once onto a canvas texture so it reads crisply at any distance (camera-facing sprite like the old sphere's look). The lit part is bounded by the outer arc of the disc itself, so nothing extends past the moon's edge.
     const qCanvas = document.createElement('canvas');
     qCanvas.width = qCanvas.height = 256;
     const qc = qCanvas.getContext('2d');
-    qc.fillStyle = '#e9edf5';                       // lit full disc — pale silvery-white (the dark cut-out below leaves only a thin sliver on the right edge)
+    // dark disc behind everything — much darker than the old #4a5570 so the night side reads as deep shadow
+    qc.fillStyle = '#10151f';
     qc.beginPath(); qc.arc(128, 128, 112, 0, TAU); qc.fill();
-    qc.fillStyle = '#4a5570';                       // dark cut-out circle shifted LEFT by 30 px — leaves a thin pale crescent on the right edge (~1/6 of the disc lit)
-    qc.beginPath(); qc.arc(128 - 30, 128, 112, 0, TAU); qc.fill();
+    // lit crescent — outer arc from the upper tip through the rightmost point to the lower tip, then a quadratic curve back up with its control pulled toward the outer edge (terminator dips ~30 px inward at middle height)
+    const xTip = 128 + 112 * Math.cos(1.35);        // tips sit near the top and bottom edges, slightly right of center
+    const yTop = 128 - 112 * Math.sin(1.35);
+    const yBot = 128 + 112 * Math.sin(1.35);
+    qc.beginPath();
+    qc.arc(128, 128, 112, -1.35, 1.35);             // upper tip -> rightmost point -> lower tip (canvas y is down, so negative angle = up)
+    qc.quadraticCurveTo(182.5, 128, xTip, yTop);     // terminator back up to the upper tip — control pulled toward the outer edge keeps it thin
+    qc.closePath();
+    const litGrad = qc.createLinearGradient(240, 0, 165, 0);   // brightest at the outer edge, fading toward the terminator
+    litGrad.addColorStop(0, '#f6f8fd');
+    litGrad.addColorStop(1, '#d5dbe7');
+    qc.fillStyle = litGrad;
+    qc.fill();
     const moonCore = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(qCanvas), transparent: true, fog: false }));
     moonCore.scale.set(14, 14, 1);                   // same visual size as the old sphere (radius 7 → diameter 14)
     moonCore.position.copy(moonPos);
@@ -1636,44 +1648,94 @@
   let attractDir = 1;                  // current loop direction — flips each time the center-circle loop starts
   let wasLooping = false;              // whether the center-circle loop is running this frame (used to detect a fresh start)
 
-  // ----- sounds (v0.21) — real recorded sounds; toggle with M key or the corner button -----
+  // ----- sounds (v0.48 + file:// fix) — real recorded sounds via Web Audio API when served over http(s)/localhost, with an HTMLAudioElement fallback for file:// pages where fetch() of local files is blocked; toggle with M key or the corner button -----
   const Sound = { muted: false, unlocked: false };   // audio can only start after a user gesture — see unlockAudio()
-  let beeSoundEl = null;                        // looping humming element (proximity to the flying creatures)
-  let engineSoundEl = null;                     // looping car engine hum while driving
-  function makeAudio(name) {                    // MP3 only (universal — Chrome/Edge/Firefox AND Safari/iOS)
-    return new Audio('sounds/' + name + '.mp3');
-  }
-  // ----- pooled one-shot sounds — reuse a few Audio elements per name instead of creating new ones every call -----
-  const SOUND_NAMES = ['apple-nom', 'bee', 'birds-ambient', 'car-engine', 'car-honk', 'chicken', 'chicken', 'chicken-crazy',
+  let audioCtx = null;                        // created lazily on the first user gesture (browser autoplay policy) — http(s) path only
+  const soundBuffers = {};                    // name -> decoded AudioBuffer, fetched + decoded once at unlock and reused forever
+  const fallbackAudio = {};                   // name -> HTMLAudioElement for one-shots, used on file:// pages where fetch() of local files is blocked
+  const fallbackLoops = {};                   // name -> looping HTMLAudioElement (bee/firefly hum + car engine) — separate elements so a one-shot rev can't be stuck in a loop
+  const LOOP_SOUNDS = ['bee', 'firefly', 'car-engine'];   // persistent hums that need el.loop = true
+  const SOUND_NAMES = ['apple-nom', 'bee', 'birds-ambient', 'car-engine', 'car-honk', 'cat', 'chicken', 'chicken-crazy',
     'crickets', 'door', 'fence-break', 'firefly', 'interact', 'jump', 'press', 'steps', 'win'];
-  const soundPool = {};                       // name -> array of reused Audio elements (round-robin)
-  const poolCursor = {};                      // name -> next index in the round-robin
-  function getPooledAudio(name) {
-    let pool = soundPool[name];
-    if (!pool) {
-      pool = [];
-      for (let i = 0; i < 4; i++) pool.push(makeAudio(name));   // a few instances so quick overlapping bites don't cut each other off
-      soundPool[name] = pool;
-    }
-    return pool;
+  const IS_FILE = location.protocol === 'file:';   // file:// pages can't fetch local files → go straight to the <audio> fallback path
+  function setupFallbackAudio(name) {          // HTMLAudioElement — loads local files fine even on file:// pages
+    if (fallbackAudio[name]) return;
+    try {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.src = 'sounds/' + name + '.mp3';
+      fallbackAudio[name] = el;
+    } catch (e) {}
   }
+  function setupFallbackLoop(name) {           // looping HTMLAudioElement — separate element so a one-shot rev can't be stuck in a loop
+    if (fallbackLoops[name]) return;
+    try {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.loop = true;
+      el.src = 'sounds/' + name + '.mp3';
+      fallbackLoops[name] = el;
+    } catch (e) {}
+  }
+  // ----- one-shot sounds — decoded buffer + BufferSource: no per-call seeks or decodes → gapless and instant -----
   function playSound(name, volume) {
     if (Sound.muted || !Sound.unlocked) return;   // silent until the first user gesture — browsers block audio before that
+    const vol = clamp(volume === undefined ? 1 : volume, 0, 1);
+    if (fallbackAudio[name] && !soundBuffers[name]) {                       // file:// fallback path — no fetch allowed there
+      try {
+        const el = fallbackAudio[name];
+        el.currentTime = 0;
+        el.volume = vol;
+        const p = el.play();                       // older browsers return undefined — guard the promise form
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (e) { /* ignore */ }
+      return;
+    }
+    if (!audioCtx) return;                     // no Web Audio — silently skip rather than stall mid-frame
+    const buf = soundBuffers[name];
+    if (!buf) return;                        // not decoded yet — skip silently rather than stall on a fetch/decode mid-frame
     try {
-      const pool = getPooledAudio(name);
-      const idx = (poolCursor[name] || 0) % pool.length;
-      poolCursor[name] = idx + 1;
-      const el = pool[idx];
-      el.pause();                                // stop any previous playback on this element before restarting it
-      try { el.currentTime = 0; } catch (e) {}   // rewind — ignore if the browser refuses mid-load
-      el.volume = clamp(volume === undefined ? 1 : volume, 0, 1);
-      el.play().catch(() => {});                       // play() rejects if the browser refuses — never break the game over audio
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const gain = audioCtx.createGain();
+      gain.gain.value = vol;
+      src.connect(gain).connect(audioCtx.destination);
+      src.start();                           // one-shot — no seek, no decode → gapless and instant
     } catch (e) { /* ignore */ }
   }
-  function unlockAudio() {                       // called on the first user gesture — browsers block audio before that
+  // ----- decode helper — modern browsers return a Promise from decodeAudioData, older Safari only supports the callback form -----
+  function decodeBuffer(ctx, buf) {
+    return new Promise((resolve, reject) => {
+      try {
+        const p = ctx.decodeAudioData(buf, resolve, reject);   // callback form — older Safari ignores the promise (returns undefined)
+        if (p && typeof p.then === 'function') p.then(resolve, reject);   // promise form — modern browsers
+      } catch (e) { reject(e); }
+    });
+  }
+  function unlockAudio() {                     // called on the first user gesture — browsers block audio before that
     if (Sound.unlocked) return;
     Sound.unlocked = true;
-    try { for (const n of SOUND_NAMES) getPooledAudio(n)[0].load(); } catch (e) {}   // warm the cache so first plays are instant
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC && !IS_FILE) audioCtx = new AC();   // file:// pages can't fetch local files — skip Web Audio entirely and use the <audio> fallback
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});   // must be called from the gesture handler — markActive is one ✓
+    } catch (e) { audioCtx = null; }
+    for (const n of SOUND_NAMES) {                      // fetch + decode every sound once, in the background — plays before a buffer is ready are skipped silently
+      if (soundBuffers[n] || fallbackAudio[n]) continue;
+      if (!audioCtx) {                        // no Web Audio available — straight to the <audio> path
+        setupFallbackAudio(n);
+        if (LOOP_SOUNDS.includes(n)) setupFallbackLoop(n);
+        continue;
+      }
+      fetch('sounds/' + n + '.mp3')
+        .then(r => { if (!r.ok) throw new Error('bad status ' + r.status); return r.arrayBuffer(); })
+        .then(buf => decodeBuffer(audioCtx, buf))
+        .then(decoded => { soundBuffers[n] = decoded; })
+        .catch(() => {                       // fetch/decode failed (e.g. corrupt file) — fall back to <audio> so the game still makes noise
+          setupFallbackAudio(n);
+          if (LOOP_SOUNDS.includes(n)) setupFallbackLoop(n);
+        });
+    }
   }
   function setMuted(m) {
     Sound.muted = m;
@@ -1681,32 +1743,61 @@
     if (btn) btn.classList.toggle('muted', m);
   }
   function toggleMute() { setMuted(!Sound.muted); }
+  // ----- looping sounds (bee/firefly hum + car engine) — persistent source with a gain node; volume is set directly each frame -----
+  const loopNodes = {};                       // name -> { src, gain } while the loop is running
+  function stopLoop(name) {
+    const node = loopNodes[name];
+    if (node) { try { node.src.stop(); } catch (e) {} delete loopNodes[name]; }
+    const el = fallbackLoops[name];                       // file:// fallback — pause the <audio> element too
+    if (el && !el.paused) { try { el.pause(); } catch (e) {} }
+  }
+  function setLoop(name, volume /* null to stop */) {
+    const vol = volume === null ? null : clamp(volume, 0, 1);
+    if (fallbackLoops[name] && !soundBuffers[name]) {     // file:// fallback path — looping HTMLAudioElement
+      const el = fallbackLoops[name];
+      if (vol === null || !Sound.unlocked || Sound.muted) { try { el.pause(); } catch (e) {} return; }
+      if (Math.abs(el.volume - vol) > 0.02) el.volume = vol;   // same threshold as before — no need to touch the gain every frame
+      if (el.paused) { const p = el.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); }
+      return;
+    }
+    const buf = soundBuffers[name];
+    if (vol === null || !buf || !audioCtx) { stopLoop(name); return; }   // not decoded yet — skip silently rather than stall mid-frame
+    let node = loopNodes[name];
+    if (!node) {
+      try {
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        const gain = audioCtx.createGain();
+        src.connect(gain).connect(audioCtx.destination);
+        src.start();
+        node = { src, gain }; loopNodes[name] = node;
+      } catch (e) { return; }
+    }
+    if (Math.abs(node.gain.value - vol) > 0.02) node.gain.value = vol;   // same threshold as before — no need to touch the gain every frame
+  }
+
   // humming — plays softly while any flying creature is near the girl, volume scales with distance
   function updateBeeSound() {
-    if (!Sound.unlocked || Sound.muted) { if (beeSoundEl && !beeSoundEl.paused) beeSoundEl.pause(); return; }
+    if (!Sound.unlocked || Sound.muted) { stopLoop(NIGHT ? 'firefly' : 'bee'); return; }
     let dMin = Infinity;
     for (const b of bees) { const d = Math.hypot(b.pos.x - girlPos.x, b.pos.z - girlPos.z); if (d < dMin) dMin = d; }
     if (dMin < 2) {
-      if (!beeSoundEl) { try { beeSoundEl = makeAudio(NIGHT ? 'firefly' : 'bee'); beeSoundEl.loop = true; } catch (e) { beeSoundEl = null; return; } }
       const vol = clamp(0.28 * (1 - dMin / 2), 0.04, 0.28);   // same proximity curve in both modes
-      if (Math.abs(beeSoundEl.volume - vol) > 0.02) beeSoundEl.volume = vol;
-      if (beeSoundEl.paused) beeSoundEl.play().catch(() => {});
+      setLoop(NIGHT ? 'firefly' : 'bee', vol);
     } else {
-      if (beeSoundEl && !beeSoundEl.paused) beeSoundEl.pause();
+      stopLoop(NIGHT ? 'firefly' : 'bee');
     }
   }
 
   // car engine hum — loops softly while she drives, pauses when stopped or out of the car
   function updateEngineSound() {
-    if (!Sound.unlocked || Sound.muted) { if (engineSoundEl && !engineSoundEl.paused) engineSoundEl.pause(); return; }
+    if (!Sound.unlocked || Sound.muted) { stopLoop('car-engine'); return; }
     const driving = carMode && Math.abs(carState.speed) > 0.3;
     if (driving) {
-      if (!engineSoundEl) { try { engineSoundEl = makeAudio('car-engine'); engineSoundEl.loop = true; } catch (e) { engineSoundEl = null; return; } }
       const vol = clamp(0.22 + Math.abs(carState.speed) * 0.02, 0.22, 0.32);   // low hum — slightly louder at speed
-      if (Math.abs(engineSoundEl.volume - vol) > 0.02) engineSoundEl.volume = vol;
-      if (engineSoundEl.paused) engineSoundEl.play().catch(() => {});
+      setLoop('car-engine', vol);
     } else {
-      if (engineSoundEl && !engineSoundEl.paused) engineSoundEl.pause();
+      stopLoop('car-engine');
     }
   }
 
@@ -1990,9 +2081,16 @@
   const btnMute = document.getElementById('btnMute');
   if (btnMute) btnMute.addEventListener('click', e => { e.preventDefault(); markActive(); toggleMute(); });
 
+  // hidden day/night switch — clicking "Ozzy" in the help card reloads into the other mode (no visible affordance, no text change)
+  const ozzySwitch = document.getElementById('ozzySwitch');
+  if (ozzySwitch) ozzySwitch.addEventListener('click', e => {
+    e.preventDefault();
+    location.href = '?mode=' + (NIGHT ? 'day' : 'night');
+  });
+
   // touching anywhere on the phone screen dismisses the help card (silently — no message spam)
-  // …except when tapping the mute button itself, which should not hide the HUD
-  document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !(e.target.closest && e.target.closest('#btnMute, #btnForceReload'))) hideHud(true); }, true);
+  // …except when tapping the mute button, force-reload or the hidden Ozzy switch itself, which should not hide the HUD
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !(e.target.closest && e.target.closest('#btnMute, #btnForceReload, #ozzySwitch'))) hideHud(true); }, true);
 
   // ---------------- apples dropped by the tree when you jump under it ----------------
   const TREE_X = 3.1, TREE_Z = -6.4;                       // matches the big tree's position (kept as literals like elsewhere in this file)
