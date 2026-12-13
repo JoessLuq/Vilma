@@ -16,7 +16,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
-  // shortest-path angle damping so a bee can turn around without spinning the long way round
+  // shortest-path angle damping so a flying creature can turn around without spinning the long way round
   function dampAngle(a, b, lambda, dt) {
     let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI;
     return a + d * (1 - Math.exp(-lambda * dt));
@@ -33,6 +33,49 @@
   }
   const pick = arr => arr[Math.floor(rand() * arr.length)];
 
+  // ----- day/night mode — ?mode=night selects the night version (moonlight, fireflies, lit house); default is day -----
+  const MODE = new URLSearchParams(location.search).get('mode') === 'night' ? 'night' : 'day';
+  const NIGHT = MODE === 'night';
+
+  // night-only page tweaks — title, theme colour and the little "· NIGHT" tag in the help card
+  if (NIGHT) {
+    document.title = 'Vilma (Night) — A tiny world to explore';
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', '#14224d');
+    document.body.classList.add('night');
+    const nightTag = document.getElementById('nightTag');
+    if (nightTag) nightTag.style.display = '';
+  }
+
+  // ----- day/night transitions — girl + chicken inside the house for 15 s fades to black, holds 3 s, then reloads as night; finishing the night game does the reverse -----
+  let transitionStarted = false;
+  function startTransition(nextMode) {
+    if (transitionStarted) return;
+    transitionStarted = true;
+    const overlay = document.getElementById('fadeOverlay');
+    if (overlay) overlay.classList.add('fading-to-black');   // CSS: opacity 0→1 over ~2.5 s, pointer-events all
+    setTimeout(() => {                        // hold black for 3 s after the fade completes, then reload into the other mode
+      try { sessionStorage.setItem('vilmaFadeIn', '1'); } catch (e) {}
+      location.href = '?mode=' + nextMode;
+    }, 2500 + 3000);                           // fade-to-black duration (2.5 s) + black hold (3 s) before reloading into the other mode
+  }
+
+  // ----- arriving via a day/night transition reload — start black and slowly fade in from it -----
+  (function () {
+    let flag = null;
+    try { flag = sessionStorage.getItem('vilmaFadeIn'); if (flag) sessionStorage.removeItem('vilmaFadeIn'); } catch (e) {}
+    if (!flag) return;
+    const overlay = document.getElementById('fadeOverlay');
+    if (!overlay) return;
+    overlay.classList.add('black-instant');   // opacity 1, no transition — commit it before animating away
+    void overlay.offsetWidth;
+    setTimeout(() => {
+      overlay.classList.remove('black-instant');
+      overlay.classList.add('fading-in');     // CSS: opacity → 0 over ~2 s, pointer-events none
+      setTimeout(() => overlay.classList.remove('fading-in'), 2200);
+    }, 60);
+  })();
+
   // ---------------- DOM / renderer ----------------
   const host = document.getElementById('scene');
   let renderer;
@@ -48,23 +91,23 @@
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = NIGHT ? 1.05 : 1.08;   // night — a touch darker than day but still readable
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xd6e9f5, 55, 170);
+  scene.fog = new THREE.Fog(NIGHT ? 0x141d38 : 0xd6e9f5, 55, 170);   // night fog — dark blue so the island edge melts into the sky
 
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 500);
 
-  // ---------------- sky dome (gradient) + sun ----------------
+  // ---------------- sky dome (gradient) + sun / moon ----------------
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
     uniforms: {
-      topColor: { value: new THREE.Color(0x3f7fd6) },
-      midColor: { value: new THREE.Color(0xa8d9f2) },
-      bottomColor: { value: new THREE.Color(0xffe9c4) }
+      topColor: { value: new THREE.Color(NIGHT ? 0x050a1c : 0x3f7fd6) },   // deep space navy at night / bright blue by day
+      midColor: { value: new THREE.Color(NIGHT ? 0x14224d : 0xa8d9f2) },   // dark blue at night / light blue by day
+      bottomColor: { value: new THREE.Color(NIGHT ? 0x35284f : 0xffe9c4) }  // dusky violet horizon glow at night / warm cream by day
     },
     vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);}`,
     fragmentShader: `uniform vec3 topColor; uniform vec3 midColor; uniform vec3 bottomColor; varying vec3 vPos;
@@ -76,30 +119,102 @@
   const sky = new THREE.Mesh(new THREE.SphereGeometry(240, 32, 16), skyMat);
   scene.add(sky);
 
-  // sun disc + soft halo — a low golden sun in the NW sky, placed ahead of the default camera
-  // so it is visible in frame (the old high-elevation position sat above the top edge of the view).
-  // NOTE: fog must be disabled on these materials — at distance ~190 they would otherwise be fully fogged out.
-  const sunDir = new THREE.Vector3(-0.95, 0.05, -0.45).normalize();
-  const sunPos = sunDir.clone().multiplyScalar(190);
-  const sunCore = new THREE.Mesh(
-    new THREE.SphereGeometry(7, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false })
-  );
-  sunCore.position.copy(sunPos);
-  scene.add(sunCore);
-  const sunHalo = new THREE.Mesh(
-    new THREE.SphereGeometry(11, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.28, depthWrite: false, fog: false })
-  );
-  sunHalo.position.copy(sunPos);
-  scene.add(sunHalo);
+  // direction of the visible celestial body — used for both its position and the directional light (set in each branch below)
+  let LIGHT_DIR;
+  // night-only star field refs — guarded in the animation loop when null (day mode)
+  let starsGroup = null, starsSmall = null, starsBright = null;
+
+  if (NIGHT) {
+    // ---------------- star field — two layers of soft round points on the upper hemisphere ----------------
+    const starCanvas = document.createElement('canvas');
+    starCanvas.width = starCanvas.height = 64;
+    const sc2 = starCanvas.getContext('2d');
+    const sgrad = sc2.createRadialGradient(32, 32, 0, 32, 32, 32);
+    sgrad.addColorStop(0, 'rgba(255,255,255,1)');
+    sgrad.addColorStop(0.35, 'rgba(220,230,255,0.85)');
+    sgrad.addColorStop(1, 'rgba(200,215,255,0)');
+    sc2.fillStyle = sgrad;
+    sc2.fillRect(0, 0, 64, 64);
+    const starTex = new THREE.CanvasTexture(starCanvas);
+
+    function makeStars(count, sizePx, opacity) {
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        // upper hemisphere biased toward the top — keep stars above the horizon line
+        const a = rand() * TAU;
+        const y = 0.06 + Math.pow(rand(), 0.7) * 0.94;   // 0.06..1.0 (biased up)
+        const r = Math.sqrt(Math.max(0, 1 - y * y));
+        pos[i * 3] = Math.cos(a) * r * 225;
+        pos[i * 3 + 1] = y * 225;
+        pos[i * 3 + 2] = Math.sin(a) * r * 225;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      // sizeAttenuation:false → size is in pixels (stable regardless of camera distance)
+      const mat = new THREE.PointsMaterial({ color: 0xffffff, size: sizePx, sizeAttenuation: false, map: starTex, transparent: true, opacity: opacity, depthWrite: false, alphaTest: 0.02, fog: false });
+      return new THREE.Points(geo, mat);
+    }
+
+    starsGroup = new THREE.Group();
+    starsSmall = makeStars(520, 2.0, 0.75);   // tiny dim background stars
+    starsBright = makeStars(110, 4.5, 0.95);  // a few brighter larger ones
+    starsGroup.add(starsSmall);
+    starsGroup.add(starsBright);
+    scene.add(starsGroup);
+
+    // moon disc + soft halo — a pale full moon hanging right over the big tree so it reads as "the moon by the tree"
+    // (tree at x=3.1, z=-6.4 — same literals used elsewhere in this file).
+    // NOTE: fog must be disabled on these materials — at distance ~170 they would otherwise be fully fogged out.
+    const TREE_DIR = new THREE.Vector3(3.1, 0, -6.4).normalize();   // horizontal direction toward the tree
+    const moonPos = new THREE.Vector3(TREE_DIR.x * 150, 88, TREE_DIR.z * 150);
+    const moonCore = new THREE.Mesh(
+      new THREE.SphereGeometry(7, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xe9edf5, fog: false })     // pale silvery-white disc
+    );
+    moonCore.position.copy(moonPos);
+    scene.add(moonCore);
+    const moonHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(11, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xcdd8ee, transparent: true, opacity: 0.22, depthWrite: false, fog: false })
+    );
+    moonHalo.position.copy(moonPos);
+    scene.add(moonHalo);
+    const moonGlow = new THREE.Mesh(                                     // wide soft outer glow for atmosphere
+      new THREE.SphereGeometry(16, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0x9fb4dd, transparent: true, opacity: 0.10, depthWrite: false, fog: false })
+    );
+    moonGlow.position.copy(moonPos);
+    scene.add(moonGlow);
+
+    LIGHT_DIR = moonPos;
+  } else {
+    // sun disc + soft halo — a low golden sun in the NW sky, placed ahead of the default camera
+    // so it is visible in frame (the old high-elevation position sat above the top edge of the view).
+    // NOTE: fog must be disabled on these materials — at distance ~190 they would otherwise be fully fogged out.
+    const sunDir = new THREE.Vector3(-0.95, 0.05, -0.45).normalize();
+    const sunPos = sunDir.clone().multiplyScalar(190);
+    const sunCore = new THREE.Mesh(
+      new THREE.SphereGeometry(7, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false })
+    );
+    sunCore.position.copy(sunPos);
+    scene.add(sunCore);
+    const sunHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(11, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.28, depthWrite: false, fog: false })
+    );
+    sunHalo.position.copy(sunPos);
+    scene.add(sunHalo);
+
+    LIGHT_DIR = sunDir;
+  }
 
   // ---------------- lights ----------------
-  const hemi = new THREE.HemisphereLight(0xbfe3ff, 0x6f8a4d, 0.85);
+  const hemi = new THREE.HemisphereLight(NIGHT ? 0x33456e : 0xbfe3ff, NIGHT ? 0x1a2418 : 0x6f8a4d, NIGHT ? 0.5 : 0.85);   // dim steel-blue sky over a dark green ground at night
   scene.add(hemi);
 
-  const sunlight = new THREE.DirectionalLight(0xfff2cf, 1.9);
-  sunlight.position.copy(sunDir).multiplyScalar(70);
+  const sunlight = new THREE.DirectionalLight(NIGHT ? 0xcfe0ff : 0xfff2cf, NIGHT ? 1.25 : 1.9);   // cool moonlight at night — dimmer than the day sun but still readable
+  sunlight.position.copy(LIGHT_DIR).normalize().multiplyScalar(70);   // light comes from the same direction as the visible celestial body
   sunlight.castShadow = true;
   sunlight.shadow.mapSize.set(2048, 2048);
   const sc = sunlight.shadow.camera;
@@ -197,8 +312,10 @@
 
   const wallMat = M(0xf5e3b8, { roughness: .92 });
   const frameMat = M(0x8a6b4f, { roughness: .85 });   // wooden frames — same warm brown as the fence and mailbox post
-  // transparent glass so you can see the little girl inside through the windows
-  const glassMatHouse = new THREE.MeshStandardMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.30, roughness: .12, metalness: 0 });
+  // transparent glass so you can see the little girl inside through the windows — warm glowing panes at night (the house is lit from inside)
+  const glassMatHouse = NIGHT
+    ? new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffbe6e, emissiveIntensity: 1.15, transparent: true, opacity: 0.55, roughness: .4 })
+    : new THREE.MeshStandardMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.30, roughness: .12, metalness: 0 });
 
   // ---- walls built from segments around REAL openings (so you can walk in and see inside) ----
   const WALL_H = 2.7, T = 0.18;                       // wall height / thickness
@@ -276,6 +393,13 @@
   const rug = mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.03, 24), M(0xe8a1b4, { roughness: .9 }), house, 0, 0.02, -0.2);
   shadowed(rug);
 
+  // warm lamp inside the room so it glows at night — no shadow casting (cheap) and short range so it stays a cozy pool of light
+  if (NIGHT) {
+    const houseLight = new THREE.PointLight(0xffc978, 12, 7.5, 2);
+    houseLight.position.set(0, 1.9, 0);                       // local to the house group — hangs mid-room under the roof
+    house.add(houseLight);
+  }
+
   // ----- the little golden key lying on the floor inside the house (needed to hop into the car) -----
   const keyGroup = new THREE.Group();
   keyGroup.position.set(1.15, 0.05, -0.95);                       // far corner of the room — off the rug so she has to walk over to it
@@ -307,7 +431,7 @@
   box(0.5, 1.25, 0.5, M(0x9a6b52, { roughness: 1 }), house, 0.95, 3.55, -0.7);
   const smokePuffs = [];
   for (let i = 0; i < 7; i++) {
-    const p = sphere(0.22 + rand() * 0.12, 10, 8, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55 }), house, 0.95, 4.3, -0.7);
+    const p = sphere(0.22 + rand() * 0.12, 10, 8, new THREE.MeshBasicMaterial({ color: NIGHT ? 0xb9c2d4 : 0xffffff, transparent: true, opacity: NIGHT ? .45 : .55 }), house, 0.95, 4.3, -0.7);   // moonlit smoke at night
     p.userData.phase = i / 7;
     smokePuffs.push(p);
   }
@@ -588,7 +712,7 @@
   // ---------------- flowers / grass tufts / bushes / rocks ----------------
   const flowerColors = [0xff7eb3, 0xfff4f0, 0xb48be8, 0xffb347, 0xff5d73];
   const stemMat = M(0x3e7a2c, { roughness: 1 });
-  // every flower the bees can visit (world position + head height) — filled in makeFlower below
+  // every flower the flying creatures can hover over (world position + head height) — filled in makeFlower below
   const flowers = [];
   function makeFlower(x, z) {
     const g = new THREE.Group();
@@ -612,7 +736,7 @@
     }
     // a clearly visible yellow centre so the flower reads as a flower from above
     sphere(0.065, 8, 6, M(0xffd23f, { roughness: .7 }), head, 0, 0.02, 0);
-    flowers.push({ x: x, z: z, headY: h + 0.04 });   // remember it so the bees can find their way here
+    flowers.push({ x: x, z: z, headY: h + 0.04 });   // remember it so the flying creatures can find their way here
     return g;
   }
   // scatter flowers but keep the path and buildings clear
@@ -760,8 +884,8 @@
   shadowed(girl);
 
   // ---------------- clouds drifting in the sky ----------------
-  // bright white with a slight emissive so they stay luminous even when backlit by the sun
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, emissive: 0xdfe9f5, emissiveIntensity: .45 });
+  // bright white with a slight emissive so they stay luminous even when backlit by the sun — dark blue-grey at night
+  const cloudMat = new THREE.MeshStandardMaterial({ color: NIGHT ? 0x39466b : 0xffffff, roughness: 1, flatShading: true, emissive: NIGHT ? 0x27324e : 0xdfe9f5, emissiveIntensity: NIGHT ? .3 : .45 });
   const clouds = [];
   for (let i = 0; i < 7; i++) {
     const c = new THREE.Group();
@@ -777,7 +901,7 @@
     clouds.push({ g: c, speed: 0.35 + rand() * 0.5 });
   }
 
-  // ---------------- floating pollen / sparkles for atmosphere ----------------
+  // ---------------- floating pollen / firefly glow for atmosphere ----------------
   const pCount = 220;
   const pPos = new Float32Array(pCount * 3);
   const pSeed = [];
@@ -793,18 +917,24 @@
   sparkCanvas.width = sparkCanvas.height = 64;
   const sctx = sparkCanvas.getContext('2d');
   const grad = sctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,246,201,1)');
-  grad.addColorStop(0.35, 'rgba(255,240,180,0.85)');
-  grad.addColorStop(1, 'rgba(255,235,160,0)');
+  if (NIGHT) {
+    grad.addColorStop(0, 'rgba(226,250,178,1)');
+    grad.addColorStop(0.35, 'rgba(214,244,158,0.85)');
+    grad.addColorStop(1, 'rgba(200,235,140,0)');
+  } else {
+    grad.addColorStop(0, 'rgba(255,246,201,1)');
+    grad.addColorStop(0.35, 'rgba(255,240,180,0.85)');
+    grad.addColorStop(1, 'rgba(255,235,160,0)');
+  }
   sctx.fillStyle = grad;
   sctx.fillRect(0, 0, 64, 64);
   const sparkTex = new THREE.CanvasTexture(sparkCanvas);
   const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-  const points = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xfff6c9, size: 0.16, map: sparkTex, transparent: true, opacity: .85, depthWrite: false, alphaTest: 0.02 }));
+  const points = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: NIGHT ? 0xd9f7a8 : 0xfff6c9, size: 0.16, map: sparkTex, transparent: true, opacity: .85, depthWrite: false, alphaTest: 0.02 }));   // fireflies at night
   scene.add(points);
 
-  // ---------------- three bees that fly between the flowers and pollinate them ----------------
+  // ---------------- three flying creatures that hover between the flowers (bees by day, fireflies at night) ----------------
   const beeBodyMat = M(0xffd23f, { roughness: .6 });
   const beeStripeMat = M(0x2b2119, { roughness: .7 });
   const beeWingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
@@ -812,9 +942,17 @@
   const beeWingGeo = new THREE.CircleGeometry(0.13, 10);
   beeWingGeo.rotateX(-Math.PI / 2);                       // lie flat (normal up)
   beeWingGeo.translate(0.11, 0, 0);                        // pivot at the inner edge — tip extends +X
+  const fireflyCoreMat = new THREE.MeshBasicMaterial({ color: 0xf4ffb8 });   // bright self-lit core — reads as glowing at night
 
-  function makeBee() {
+  function makeFlyer() {
     const g = new THREE.Group();
+    if (NIGHT) {
+      sphere(0.085, 10, 8, fireflyCoreMat, g, 0, 0, 0);                       // tiny bright body — no wings or stripes
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: 0xd9f7a8, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending }));
+      glow.scale.setScalar(1.05);                                             // soft halo around the core — pulses in updateBees
+      g.add(glow);
+      return { group: g, glow: glow };
+    }
     const body = mesh(new THREE.SphereGeometry(0.13, 12, 9), beeBodyMat, g, 0, 0, 0);
     body.scale.set(1, 0.85, 1.35);                       // little golden oval — long axis along Z (forward)
     for (const z of [-0.02, -0.11]) {
@@ -829,24 +967,24 @@
     return { group: g, wingL: wingL, wingR: wingR };
   }
 
-  const bees = [];
+  const bees = [];   // kept under this name so the rest of the file (raycast, sound proximity) stays unchanged
   for (let i = 0; i < 3; i++) {
-    const built = makeBee();
+    const built = makeFlyer();
     world.add(built.group);
-    built.group.userData.label = 'A little bee — busy pollinating the flowers!';
+    built.group.userData.label = NIGHT ? 'A little firefly — glowing softly!' : 'A little bee — busy pollinating the flowers!';
     const a = (i / 3) * TAU + rand() * 0.8;
     bees.push({
-      group: built.group, wingL: built.wingL, wingR: built.wingR,
+      group: built.group, wingL: built.wingL, wingR: built.wingR, glow: built.glow,
       pos: new THREE.Vector3(Math.cos(a) * 6, 2.4 + i * 0.7, Math.sin(a) * 6),   // logical position (rendered with a bob on top)
       heading: rand() * TAU, phase: rand() * TAU, speed: 2.9 + rand() * 0.5,
       mode: 'fly', timer: 0, targetIdx: Math.floor(rand() * flowers.length)
     });
   }
 
-  // ---------------- pollen burst pool (tiny soft dots that drift down onto a flower when it is visited) ----------------
+  // ---------------- pollen burst pool / firefly flash pool (tiny soft dots that drift down onto a flower when it is visited) ----------------
   const POLLEN_POOL = [];
   for (let i = 0; i < 48; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: 0xffe08a, transparent: true, opacity: 0, depthWrite: false }));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: NIGHT ? 0xd9f7a8 : 0xffe08a, transparent: true, opacity: 0, depthWrite: false }));
     sp.scale.setScalar(0.14);
     sp.visible = false;
     world.add(sp);
@@ -871,7 +1009,7 @@
       if (!p.sp.visible) continue;
       p.life -= dt;
       if (p.life <= 0) { p.sp.visible = false; continue; }
-      p.vel.y -= 1.5 * dt;                       // gentle gravity — the pollen drifts down onto the flower
+      p.vel.y -= 1.5 * dt;                       // gentle gravity — the burst drifts down onto the flower
       p.sp.position.x += p.vel.x * dt;
       p.sp.position.y += p.vel.y * dt;
       p.sp.position.z += p.vel.z * dt;
@@ -888,7 +1026,7 @@
       if (b.mode === 'fly') {
         const dx = f.x - b.pos.x, dy = headY - b.pos.y, dz = f.z - b.pos.z;
         const d = Math.hypot(dx, dy, dz);
-        if (d < 0.28) {                                       // arrived — settle in and pollinate
+        if (d < 0.28) {                                       // arrived — settle in and visit the flower
           b.mode = 'pollinate';
           b.timer = 1.3 + rand() * 1.4;
           spawnPollenBurst(f.x, f.headY + 0.15, f.z);
@@ -921,10 +1059,18 @@
       const swayX = Math.cos(t * 2.3 + b.phase) * 0.10, swayZ = Math.sin(t * 1.9 + b.phase) * 0.10;
       b.group.position.set(b.pos.x + swayX, b.pos.y + bobY, b.pos.z + swayZ);
       b.group.rotation.y = b.heading;
-      // wings flap fast — the left wing is mirrored (scale.x = -1) so its rotation sign flips too
-      const flap = Math.sin(t * 42 + b.phase) * 0.55;
-      b.wingR.rotation.z = 0.35 + flap;
-      b.wingL.rotation.z = -(0.35 + flap);
+      if (NIGHT) {
+        // the glow pulses like a real firefly — bright flash then dim, with a slow breathing on top
+        const blink = Math.pow(0.5 + 0.5 * Math.sin(t * 3.1 + b.phase), 2.2);
+        const breath = 0.85 + 0.15 * Math.sin(t * 1.7 + b.phase * 2);
+        b.glow.material.opacity = (0.30 + 0.70 * blink) * breath;
+        b.glow.scale.setScalar(0.75 + 0.55 * blink * breath);
+      } else {
+        // wings flap fast — the left wing is mirrored (scale.x = -1) so its rotation sign flips too
+        const flap = Math.sin(t * 42 + b.phase) * 0.55;
+        b.wingR.rotation.z = 0.35 + flap;
+        b.wingL.rotation.z = -(0.35 + flap);
+      }
     }
   }
 
@@ -1396,6 +1542,7 @@
       ozzyFreed = true;
       playSound('win', 1.0);                          // the winning fanfare when Ozzy is free
       showMessage('Ozzy is free now!', 3600, true);   // double size + a few flashes so it really stands out
+      if (NIGHT && !transitionStarted) setTimeout(() => startTransition('day'), 3000);   // night game finished — let the message show, then fade to black and reload as day
     }
   }
 
@@ -1403,7 +1550,7 @@
   const keys = {};
   let camAngle = Math.PI * 0.25;      // camera sits south-east of the girl, looking north-west
   let camPitch = 0.36;                // elevation angle (radians) — lowered so more sky is visible in frame
-  let camDist = 10.5;                 // distance from target — slightly pulled back to fit the tree crown + sun in view
+  let camDist = 10.5;                 // distance from target — slightly pulled back to fit the tree crown + sky in view
   const TARGET_HEIGHT = 1.35;         // look at a point above the girl's feet
   const girlPos = new THREE.Vector3(1.2, 0, 4.6);   // declared early so URL parameters can override it
 
@@ -1427,7 +1574,7 @@
 
   // ----- sounds (v0.21) — real recorded sounds; toggle with M key or the corner button -----
   const Sound = { muted: false, unlocked: false };   // audio can only start after a user gesture — see unlockAudio()
-  let beeSoundEl = null;                        // looping bee humming element (proximity to bees)
+  let beeSoundEl = null;                        // looping humming element (proximity to the flying creatures)
   let engineSoundEl = null;                     // looping car engine hum while driving
   function makeAudio(name) {                    // OGG first (Chrome/Edge/Firefox), WAV fallback for Safari/iOS
     const el = new Audio();
@@ -1436,10 +1583,29 @@
     el.appendChild(s1); el.appendChild(s2);
     return el;
   }
+  // ----- pooled one-shot sounds — reuse a few Audio elements per name instead of creating new ones every call -----
+  const SOUND_NAMES = ['apple-nom', 'bee', 'birds-ambient', 'car-engine', 'car-honk', 'cat', 'chicken', 'chicken-crazy',
+    'crickets', 'door', 'fence-break', 'firefly', 'interact', 'jump', 'press', 'steps', 'win'];
+  const soundPool = {};                       // name -> array of reused Audio elements (round-robin)
+  const poolCursor = {};                      // name -> next index in the round-robin
+  function getPooledAudio(name) {
+    let pool = soundPool[name];
+    if (!pool) {
+      pool = [];
+      for (let i = 0; i < 4; i++) pool.push(makeAudio(name));   // a few instances so quick overlapping bites don't cut each other off
+      soundPool[name] = pool;
+    }
+    return pool;
+  }
   function playSound(name, volume) {
     if (Sound.muted || !Sound.unlocked) return;   // silent until the first user gesture — browsers block audio before that
     try {
-      const el = makeAudio(name);
+      const pool = getPooledAudio(name);
+      const idx = (poolCursor[name] || 0) % pool.length;
+      poolCursor[name] = idx + 1;
+      const el = pool[idx];
+      el.pause();                                // stop any previous playback on this element before restarting it
+      try { el.currentTime = 0; } catch (e) {}   // rewind — ignore if the browser refuses mid-load
       el.volume = clamp(volume === undefined ? 1 : volume, 0, 1);
       el.play().catch(() => {});                       // play() rejects if the browser refuses — never break the game over audio
     } catch (e) { /* ignore */ }
@@ -1447,6 +1613,7 @@
   function unlockAudio() {                       // called on the first user gesture — browsers block audio before that
     if (Sound.unlocked) return;
     Sound.unlocked = true;
+    try { for (const n of SOUND_NAMES) getPooledAudio(n)[0].load(); } catch (e) {}   // warm the cache so first plays are instant
   }
   function setMuted(m) {
     Sound.muted = m;
@@ -1454,14 +1621,14 @@
     if (btn) btn.classList.toggle('muted', m);
   }
   function toggleMute() { setMuted(!Sound.muted); }
-  // bee humming — plays softly while any bee is near the girl, volume scales with distance
+  // humming — plays softly while any flying creature is near the girl, volume scales with distance
   function updateBeeSound() {
     if (!Sound.unlocked || Sound.muted) { if (beeSoundEl && !beeSoundEl.paused) beeSoundEl.pause(); return; }
     let dMin = Infinity;
     for (const b of bees) { const d = Math.hypot(b.pos.x - girlPos.x, b.pos.z - girlPos.z); if (d < dMin) dMin = d; }
     if (dMin < 2) {
-      if (!beeSoundEl) { try { beeSoundEl = makeAudio('bee'); beeSoundEl.loop = true; } catch (e) { beeSoundEl = null; return; } }
-      const vol = clamp(0.20 * (1 - dMin / 2), 0.03, 0.20);
+      if (!beeSoundEl) { try { beeSoundEl = makeAudio(NIGHT ? 'firefly' : 'bee'); beeSoundEl.loop = true; } catch (e) { beeSoundEl = null; return; } }
+      const vol = clamp(0.25 * (1 - dMin / 2), 0.04, 0.25);   // same proximity curve in both modes
       if (Math.abs(beeSoundEl.volume - vol) > 0.02) beeSoundEl.volume = vol;
       if (beeSoundEl.paused) beeSoundEl.play().catch(() => {});
     } else {
@@ -1931,7 +2098,7 @@
     mailbox.userData.label = 'A little mailbox';
     for (const s of fenceSegments) { s.alive = true; s.group.visible = true; }   // the fence is back up — Ozzy locked in again
     ozzyFreed = false;                                      // he is not free yet
-    ozzyOnHead = null; catHop = null; cat.position.y = 0; petTimer = 0;   // no ride on her head and no mid-hop arc left over from the last run
+    ozzyOnHead = null; catHop = null; cat.position.y = 0; petTimer = 0; houseStayTimer = 0;   // no ride on her head, no mid-hop arc and no half-finished house stay left over from the last run
     catState = 'idle'; catTimer = 1.2 + rand() * 1.8;     // the chicken naps by the doorstep again
     catTarget.set(catHome.x, 0, catHome.z);
     cat.position.set(catHome.x, 0, catHome.z);
@@ -1966,8 +2133,9 @@
   const clock = new THREE.Clock();
   let petTimer = 0;
   let catHop = null;                       // mid-hop arc state (null when not hopping) — the rim jump over/past the girl
-  // ----- occasional ambient sounds — one bird call every ~12–26 s, a calm chicken cluck now and then, an Ozzy meow sometimes -----
-  let birdsTimer = 6 + rand() * 8;            // first bird call after a few seconds of gameplay
+  let houseStayTimer = 0;                  // continuous seconds spent with girl + chicken inside the house footprint — triggers the day→night transition
+  // ----- occasional ambient sounds — one ambient call every ~12–26 s (birds by day, crickets at night), a calm chicken cluck now and then, an Ozzy meow sometimes -----
+  let birdsTimer = 6 + rand() * 8;            // first ambient call after a few seconds of gameplay
   let calmChickenTimer = 9 + rand() * 11;      // next calm chicken cluck in ~9–20 s
   let ozzyMeowTimer = 22 + rand() * 16;        // next Ozzy meow in ~22–38 s
 
@@ -2199,7 +2367,7 @@
     if (len > 0 && grounded && !carMode) walkPhase += dt * (speed * 2.4);
     // ----- footstep sounds — one per half cycle of the walk phase -----
     const stepSign = Math.sign(Math.sin(walkPhase));
-    if (len > 0 && grounded && !carMode && stepSign !== lastStepSign) playSound('steps', 0.45);
+    if (len > 0 && grounded && !carMode && stepSign !== lastStepSign) playSound('steps', 0.22);   // half as loud
     lastStepSign = stepSign;
     const swing = Math.sin(walkPhase) * 0.55 * movingAmount;
     legL.pivot.rotation.x = swing;
@@ -2246,6 +2414,15 @@
       }
     }
 
+    // ----- stars slowly drift and twinkle (night only) -----
+    if (starsGroup) {
+      starsGroup.rotation.y += dt * 0.004;
+      const twSmall = 0.75 + Math.sin(t * 1.7) * 0.18;
+      const twBright = 0.95 + Math.sin(t * 2.3 + 1.5) * 0.12;
+      starsSmall.material.opacity = twSmall;
+      starsBright.material.opacity = twBright;
+    }
+
     // ----- clouds drift slowly across the sky -----
     for (const c of clouds) {
       c.g.position.x += c.speed * dt;
@@ -2270,14 +2447,14 @@
     }
     points.geometry.attributes.position.needsUpdate = true;
 
-    // ----- bees fly between the flowers and pollinate them (+ their pollen bursts) -----
+    // ----- flying creatures hover between the flowers (+ their bursts) -----
     updateBees(dt, t);
-    updateBeeSound();                       // soft humming while any bee is near the girl
+    updateBeeSound();                       // soft sound while any flying creature is near the girl
     updateEngineSound();                  // low engine hum while driving
-    // ----- occasional ambient sounds — one bird call every ~12–26 s, a calm chicken cluck now and then, an Ozzy meow sometimes -----
+    // ----- occasional ambient sounds — one ambient call every ~12–26 s (birds by day, crickets at night), a calm chicken cluck now and then, an Ozzy meow sometimes -----
     if (!Sound.muted && Sound.unlocked) {
       birdsTimer -= dt;
-      if (birdsTimer <= 0) { playSound('birds-ambient', 0.3); birdsTimer = 12 + rand() * 14; }   // one short bird call — not a constant loop
+      if (birdsTimer <= 0) { playSound(NIGHT ? 'crickets' : 'birds-ambient', 0.3); birdsTimer = 12 + rand() * 14; }   // one short ambient call — not a constant loop
       calmChickenTimer -= dt;
       if (calmChickenTimer <= 0) {
         if (!catFleeing && !catHop) playSound('chicken', 0.45);   // calm cluck — skipped while the chicken is running away or mid-hop
@@ -2378,13 +2555,21 @@
     camera.position.z = damp(camera.position.z, desired.z, 7, dt);
     camera.lookAt(target);
 
-    // ----- attract mode — swings the camera so she sees the furthest point of the planet (not her back). Inside the center circle it stops rotating, unless she stands still for 2 s — then it loops around her in a different direction each time it starts -----
+    // ----- attract mode — swings the camera so she sees the furthest point of the planet (not her back). Inside the center circle or inside the house it stops rotating, unless she stands still for 2 s — then it loops around her in a different direction each time it starts -----
     const dCenter = Math.hypot(girlPos.x, girlPos.z);                     // distance from planet centre (origin)
-    const inCenter = dCenter < CENTER_RADIUS;
+    const inHouse = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;   // inside the house footprint — treated like the center circle so auto-rotation loops around her instead of swinging outside through the walls
+    const inCenter = dCenter < CENTER_RADIUS || inHouse;
+
+    // ----- day → night transition — girl + chicken both inside the house footprint for 15 s continuously fades to black, then reloads as night -----
+    if (!NIGHT && !transitionStarted) {
+      const catIn = Math.abs(cat.position.x - HOUSE_X) < 1.9 && Math.abs(cat.position.z - HOUSE_Z) < 1.6;   // the chicken is inside too — same footprint test as the girl
+      if (inHouse && catIn) houseStayTimer += dt; else houseStayTimer = 0;
+      if (houseStayTimer >= 15) startTransition('night');
+    }
     if (inCenter && !moving && len === 0) {
-      if (stillSinceCenter < 0) stillSinceCenter = t;                     // began standing still inside the center circle — start the timer
+      if (stillSinceCenter < 0) stillSinceCenter = t;                     // began standing still inside the center circle / house — start the timer
     } else {
-      stillSinceCenter = -1;                                               // moving / outside the center circle — reset it
+      stillSinceCenter = -1;                                               // moving / outside the center circle / house — reset it
     }
     const looping = inCenter && stillSinceCenter >= 0 && (t - stillSinceCenter) > 2.0 && !dragging;
     if (looping) {
