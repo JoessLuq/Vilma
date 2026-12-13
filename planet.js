@@ -328,8 +328,8 @@
   // ---- walls built from segments around REAL openings (so you can walk in and see inside) ----
   const WALL_H = 2.7, T = 0.18;                       // wall height / thickness
   const WIN_BOTTOM = 0.60, WIN_TOP = 2.10;            // sill & header heights on side + back walls (frame extents — kept at current size)
-  const DOOR_W = 1.40 * 1.05, DOOR_H = 2.20 * 1.05;   // front doorway frame size — 5% bigger than the wall hole so it covers the seam (door panel unchanged)
-  const DOOR_HOLE_W = 1.442, DOOR_HOLE_TOP = 2.266;   // the actual hole in the wall — 3% bigger than before (1.40 → 1.442 / 2.20 → 2.266); the frame overlaps its edges
+  const DOOR_W = 1.40 * 1.05, DOOR_H = 2.20 * 1.05;   // front doorway frame size — kept at current size (slightly narrower than the hole now); anchored cy=1.065 so its top bar overlaps the header wall and bottom edge stays buried below ground (door panel unchanged)
+  const DOOR_HOLE_W = 1.4714, DOOR_HOLE_TOP = 2.3113;   // the actual hole in the wall — 2% bigger than before (1.442 → 1.4714 / 2.266 → 2.3113); the frame overlaps its edges
   const WIN_HOLE_BOTTOM = 0.5008, WIN_HOLE_TOP = 2.1992;   // window holes 3% smaller than before (1.751 → 1.6985) — frames stay at current size
   const WIN_HOLE_W_BACK = 2.6772;                     // back window hole width — 3% smaller than before (2.76 → 2.6772), frames stay at current size
   const WIN_HOLE_W_SIDE = 2.2310;                     // side window hole width — same 3% shrink (2.30 → 2.2310)
@@ -1735,7 +1735,7 @@
 
   // ----- interaction state: riding in the car / inside the house (via an open door) -----
   let hasKey = false;                             // she found the little golden key inside the house (needed to hop into the car)
-  let houseUnlocked = false;                      // true once five eggs are in the basket — the door is unlocked and can be opened/closed with Shift
+  let houseUnlocked = NIGHT;                       // night starts unlocked so she can enter the house (get the key) right away; by day it becomes true once five eggs are in the basket — the door is then openable/closable with Shift
   let carMode = false;                            // she is currently riding in the car
   const DOOR_X = HOUSE_X, DOOR_Z = HOUSE_Z + 1.5;      // world position of the doorway centre (front wall)
 
@@ -2137,7 +2137,7 @@
     if (!keyGroup.parent) house.add(keyGroup);
     // put the little red cabriolet back where it was parked by the path
     carState.x = -1.9; carState.z = 7.4; carState.heading = Math.PI * 0.22; carState.speed = 0;
-    houseUnlocked = false;                               // the basket is empty again — the house is locked once more
+    houseUnlocked = NIGHT;                               // by day the basket is empty again — the house is locked once more (night stays unlocked)
     petCount = 0; eggsInHand = 0; boostTime = 0;      // back to square one — no apples eaten yet, chicken runs from you again
     for (const e of eggs) world.remove(e.group);   // the little eggs are gone too
     eggs.length = 0;
