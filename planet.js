@@ -1167,7 +1167,7 @@
   const chickenHome = new THREE.Vector3(-3.35, 0, -1.15);   // where it usually naps by the doorstep
   let chickenState = 'idle';            // 'idle' (resting) or 'walk' (heading to a chosen spot)
   let chickenFollow = false;            // true while she is inside the house with an open door — the little chicken follows her in
-  let chickenInHouseSince = null;       // timestamp when the chicken entered the house with an open door — if the door isn't closed within 5 s it leaves through the open doorway
+  let chickenInHouseSince = null;       // timestamp when the chicken entered the house with an open door — if the door isn't closed within 5 s it leaves through the open doorway (never while she is inside)
   let chickenWalkElapsed = 0;           // time spent walking toward the current target — aborts a stuck walk (e.g. door shut mid-walk)
   let chickenTimer = 1.2 + rand() * 1.8;     // time until it decides to move again
   const chickenTarget = new THREE.Vector3(chickenHome.x, 0, chickenHome.z);
@@ -1251,6 +1251,9 @@
   function pickChickenTarget() {
     // shut door + chicken inside the house — nowhere sensible to go; stay put and wait it out
     if (!doorOpen && Math.abs(chicken.position.x - HOUSE_X) < 1.9 && Math.abs(chicken.position.z - HOUSE_Z) < 1.6) return null;
+    // shut door + girl inside the house and the chicken near her (footprint + doorway/path side) — stay put instead of wandering away
+    const girlInsideFootprint = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;
+    if (!doorOpen && girlInsideFootprint && Math.abs(chicken.position.x - HOUSE_X) < 3.0 && Math.abs(chicken.position.z - HOUSE_Z) < 2.6) return null;
     for (let attempt = 0; attempt < 20; attempt++) {
       const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island
       const tx = chickenHome.x + Math.cos(a) * r;
@@ -1496,6 +1499,9 @@
   }
 
   function pickOzzyTarget() {
+    // shut door + girl inside the house and Ozzy near her (footprint + doorway/path side) — stay put instead of wandering around
+    const girlInsideFootprint = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;
+    if (!doorOpen && girlInsideFootprint && Math.abs(ozzy.position.x - HOUSE_X) < 3.0 && Math.abs(ozzy.position.z - HOUSE_Z) < 2.6) return null;
     // inside the house — stay in the middle of the room instead of wandering around
     if (Math.abs(ozzy.position.x - HOUSE_X) < 1.9 && Math.abs(ozzy.position.z - HOUSE_Z) < 1.6) {
       const cand = new THREE.Vector3(HOUSE_X + (rand() - 0.5) * 0.8, 0, HOUSE_Z + (rand() - 0.5) * 0.8);
@@ -2249,7 +2255,7 @@
     mailbox.userData.label = 'A little mailbox';
     for (const s of fenceSegments) { s.alive = true; s.group.visible = true; }   // the fence is back up — Ozzy locked in again
     ozzyFreed = false;                                      // he is not free yet
-    ozzyOnHead = null; chickenHop = null; chicken.position.y = 0; petTimer = 0; houseStayTimer = 0; ozzyStayTimer = 0;   // no ride on her head, no mid-hop arc and no half-finished house stay left over from the last run
+    ozzyOnHead = null; chickenHop = null; chicken.position.y = 0; petTimer = 0; houseStayTimer = 0;   // no ride on her head, no mid-hop arc and no half-finished house stay left over from the last run
     chickenState = 'idle'; chickenTimer = 1.2 + rand() * 1.8;     // the chicken naps by the doorstep again
     chickenFollow = false;                               // no half-finished follow left over from the last run
     ozzyFollow = false;                              // same for Ozzy — he must not be mid-follow when the game resets
@@ -2287,8 +2293,7 @@
   const clock = new THREE.Clock();
   let petTimer = 0;
   let chickenHop = null;                       // mid-hop arc state (null when not hopping) — the rim jump over/past the girl
-  let houseStayTimer = 0;                  // continuous seconds spent inside the house with the door shut — triggers the day→night transition
-  let ozzyStayTimer = 0;                   // same pattern for night → day — girl AND Ozzy settled in the house with the door shut
+  let houseStayTimer = 0;                  // continuous seconds spent inside the house with the door shut and Ozzy beside her — triggers the day→night / night→day transition
   // ----- occasional ambient sounds — one ambient call every ~12–26 s (birds by day, crickets at night), a calm chicken cluck now and then, an Ozzy meow sometimes -----
   let birdsTimer = 6 + rand() * 8;            // first ambient call after a few seconds of gameplay
   let calmChickenTimer = 9 + rand() * 11;      // next calm chicken cluck in ~9–20 s
@@ -2305,9 +2310,11 @@
     if (girlInsideHouse && doorOpen && !chickenHop) chickenFollow = true;
     if (girlInsideHouse && doorOpen && !ozzyOnHead && ozzyFreed) ozzyFollow = true;   // Ozzy follows her in too — but only once he's free (a locked Ozzy must not follow her into the house)
 
-    // ----- auto-leave timer: once the chicken is inside the house with an open door, if the door isn't closed within 5 s it leaves through the open doorway -----
+    // ----- auto-leave timer: once the chicken is inside the house with an open door, if the door isn't closed within 5 s it leaves through the open doorway — but never while she is inside the house; then it stays near her instead -----
     const chickenInsideFootprint = Math.abs(chicken.position.x - HOUSE_X) < 1.9 && Math.abs(chicken.position.z - HOUSE_Z) < 1.6;
-    if (chickenInsideFootprint && doorOpen) {
+    if (girlInsideHouse) {
+      chickenInHouseSince = null;                                               // she is inside — never kick the chicken out from under her
+    } else if (chickenInsideFootprint && doorOpen) {
       if (chickenInHouseSince === null) chickenInHouseSince = nowSec;
       else if (nowSec - chickenInHouseSince > 5) {
         // too long — the chicken leaves through the open doorway, straight out in front of it
@@ -2767,17 +2774,11 @@
     const inHouse = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;   // inside the house footprint — treated like the center circle so auto-rotation loops around her instead of swinging outside through the walls
     const inCenter = dCenter < CENTER_RADIUS || inHouse;
 
-    // ----- day → night transition — girl AND chicken inside the house with the door shut for 10 s continuously fades to black, then reloads as night -----
-    const chickenInsideHouse = Math.abs(chicken.position.x - HOUSE_X) < 1.9 && Math.abs(chicken.position.z - HOUSE_Z) < 1.6;   // same footprint test as the girl — both must be settled in the house
-    if (!NIGHT && !transitionStarted) {
-      if (inHouse && chickenInsideHouse && !doorOpen) houseStayTimer += dt; else houseStayTimer = 0;   // only counts while she is settled in the house with the door shut and the chicken beside her
-      if (houseStayTimer >= 10) startTransition('night');
-    }
-    // ----- night → day transition — girl AND Ozzy inside the house with the door shut for 10 s continuously fades to black, then reloads as day (same pattern as the day mode) -----
-    const ozzyInsideHouse = Math.abs(ozzy.position.x - HOUSE_X) < 1.9 && Math.abs(ozzy.position.z - HOUSE_Z) < 1.6;   // same footprint test as the girl — both must be settled in the house
-    if (NIGHT && ozzyFreed && !transitionStarted) {
-      if (inHouse && ozzyInsideHouse && !doorOpen) ozzyStayTimer += dt; else ozzyStayTimer = 0;   // only counts while she is settled in the house with the door shut and Ozzy beside her
-      if (ozzyStayTimer >= 10) startTransition('day');
+    // ----- day → night / night → day transition — girl AND Ozzy inside the house with the door shut for 10 s continuously fades to black, then reloads as the other mode (Ozzy in both modes — never the chicken) -----
+    const ozzyInsideHouse = Math.abs(ozzy.position.x - HOUSE_X) < 2.6 && Math.abs(ozzy.position.z - HOUSE_Z) < 2.3;   // footprint + doorway/path side — Ozzy counts as settled even in the doorway
+    if (!transitionStarted && ozzyFreed) {
+      if (inHouse && ozzyInsideHouse && !doorOpen) houseStayTimer += dt; else houseStayTimer = 0;   // only counts while she is settled in the house with the door shut and Ozzy beside her
+      if (houseStayTimer >= 10) startTransition(NIGHT ? 'day' : 'night');
     }
     if (inCenter && !moving && len === 0) {
       if (stillSinceCenter < 0) stillSinceCenter = t;                     // began standing still inside the center circle / house — start the timer
