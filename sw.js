@@ -2,7 +2,7 @@
    Caches the game's static files so it works offline once loaded. */
 // Bump this on every change to the game (each prompt/change = one version higher).
 // The cache name is derived from it, so installed PWAs re-precache fresh copies instead of serving stale content forever.
-const VERSION = 'v0.55';
+const VERSION = 'v0.57';
 const CACHE = 'vilma-' + VERSION;
 const ASSETS = [
   './index.html',
@@ -33,7 +33,9 @@ const ASSETS = [
   './sounds/win.mp3',
   // night mode — fireflies and crickets (v0.33)
   './sounds/firefly.mp3',
-  './sounds/crickets.mp3'
+  './sounds/crickets.mp3',
+  // rooster (v0.57) — plays when the little rooster jumps over you
+  './sounds/rooster.mp3'
 ];
 
 self.addEventListener('install', event => {

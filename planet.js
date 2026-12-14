@@ -695,6 +695,58 @@
     zzzSprites.push(sp);
   }
 
+  // -------------------- the rooster (always runs from you — it never stops and never lays eggs) --------------------
+  const rooster = new THREE.Group();
+  rooster.position.set(-7.8, 0, 2.6);   // west side of the island in open grass — away from the chicken (doorstep) and Ozzy (fenced area)
+  world.add(rooster);
+  rooster.userData.label = 'A little rooster';
+  // scale it up a touch so it reads as bigger than the little chicken next to it
+  rooster.scale.setScalar(0.62);
+
+  const rBodyMat = M(0x8a5a2b, { roughness: .95 });        // brown body — distinct from the cream chicken
+  const rWingMat = M(0x6e4520, { roughness: .95 });         // darker tan wings / tail fan
+  // round haunches + chest (sitting pose)
+  const rHaunch = sphere(0.42, 14, 10, rBodyMat, rooster, 0, 0.34, -0.05);
+  rHaunch.scale.set(1.15, 0.85, 1.25);
+  const rChest = sphere(0.33, 14, 10, rBodyMat, rooster, 0, 0.62, 0.12);
+  rChest.scale.set(0.95, 1.15, 0.85);
+  // wing ovals on the sides
+  const rWingL = sphere(0.20, 10, 8, rWingMat, rooster, -0.30, 0.55, 0.05);
+  rWingL.scale.set(0.45, 1.15, 0.85);
+  const rWingR = sphere(0.20, 10, 8, rWingMat, rooster, 0.30, 0.55, 0.05);
+  rWingR.scale.set(0.45, 1.15, 0.85);
+  // head + bigger red comb bumps on top
+  const rHead = sphere(0.34, 16, 12, rBodyMat, rooster, 0, 1.02, 0.10);
+  const rCombGeo = new THREE.SphereGeometry(0.11, 8, 6);
+  for (let i = -1; i <= 1; i++) {
+    const bump = mesh(rCombGeo, M(0xe23b3b, { roughness: .7 }), rooster, i * 0.15, 1.33 + Math.abs(i) * -0.04, 0.06);
+    bump.scale.set(1, 1.5, 1);
+  }
+  // orange cone beak pointing forward + a wattle hanging under it
+  const rBeak = mesh(new THREE.ConeGeometry(0.09, 0.24, 8), M(0xff9f2e, { roughness: .6 }), rooster, 0, 0.98, 0.44);
+  rBeak.rotation.x = Math.PI / 2;
+  const rWattle = mesh(new THREE.SphereGeometry(0.07, 8, 6), M(0xe23b3b, { roughness: .7 }), rooster, 0, 0.86, 0.40);
+  rWattle.scale.set(1, 1.5, 1);
+  // dark eyes
+  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), rooster, -0.13, 1.08, 0.40);
+  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), rooster, 0.13, 1.08, 0.40);
+  // two legs + little feet resting on the ground
+  const rLegMat = M(0xff9f2e, { roughness: .7 });
+  cyl(0.045, 0.05, 0.22, 8, rLegMat, rooster, -0.16, 0.11, 0.18);
+  cyl(0.045, 0.05, 0.22, 8, rLegMat, rooster, 0.16, 0.11, 0.18);
+  sphere(0.09, 8, 6, rLegMat, rooster, -0.16, 0.03, 0.26);
+  sphere(0.09, 8, 6, rLegMat, rooster, 0.16, 0.03, 0.26);
+  // longer tail fan of cones on a pivot so it can wag — pointing back and up
+  const roosterTailPivot = new THREE.Group();
+  roosterTailPivot.position.set(0, 0.42, -0.40);
+  rooster.add(roosterTailPivot);
+  for (let i = -1; i <= 1; i++) {
+    const cone = mesh(new THREE.ConeGeometry(0.11, 0.75, 8), rWingMat, roosterTailPivot, i * 0.16, 0.22, -0.14);
+    cone.rotation.x = -Math.PI / 2 + 0.55;   // point backwards and more up than the chicken's fan
+    cone.rotation.z = i * 0.5;               // fan out sideways
+  }
+  shadowed(rooster);
+
   // ----- little heart balloon that floats up when you pet the chicken -----
   const heartCanvas = document.createElement('canvas');
   heartCanvas.width = heartCanvas.height = 64;
@@ -1183,12 +1235,14 @@
 
   // ---------------- collision circles (keep you on the island & out of things) ----------------
   const chickenCollider = { x: -3.35, z: -1.15, r: 0.55, followChicken: true };   // chicken — you can walk up to it but not through
+  const roosterCollider = { x: -7.8, z: 2.6, r: 0.55, followRooster: true };        // rooster — same idea, you can walk up to it but not through
   const carCollider = { x: -1.9, z: 7.4, halfW: CAR_HALF_W, halfL: CAR_HALF_L, followCar: true };   // box footprint — synced from carState each frame
   const colliders = [
     { x: 3.1, z: -6.4, r: 1.30 },     // tree trunk
     { x: MAILBOX_X, z: MAILBOX_Z, r: 0.30 },   // mailbox post
     carCollider,                       // box footprint of the car
-    chickenCollider
+    chickenCollider,
+    roosterCollider
   ];
 
   // ---------------- the chicken wanders around from time to time ----------------
@@ -1201,10 +1255,10 @@
   const chickenTarget = new THREE.Vector3(chickenHome.x, 0, chickenHome.z);
   let chickenWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
 
-  // Obstacles the chicken must avoid: every wall segment of the house plus the tree trunk and car body.
-  function chickenObstacles() {
+  // Obstacles the animals must avoid: every wall segment of the house plus the tree trunk and car body.
+  function animalObstacles() {
     // a shut door blocks the animals from entering/exiting through the doorway — an open one lets them pass
-    return [...houseWalls, ...colliders.filter(c => !c.followChicken && !c.followOzzy), ...aliveFenceSegments(), ...(doorOpen ? [] : [doorBarrier])];
+    return [...houseWalls, ...colliders.filter(c => !c.followChicken && !c.followOzzy && !c.followRooster), ...aliveFenceSegments(), ...(doorOpen ? [] : [doorBarrier])];
   }
 
   // A straight line from a to b is clear of the girl if no sampled point (excluding the very start) comes within ~4.5 m of her —
@@ -1219,12 +1273,12 @@
   }
 
   // A straight line from a to b is clear if no sampled point (excluding the very start, which may sit
-  // inside an exclusion zone because the chicken naps right next to the house doorstep) hits an obstacle.
-  function pathClear(a, b) {
+  // inside an exclusion zone because the animals nap right next to things) hits an obstacle.
+  function pathClear(a, b, obstacles) {
     for (let i = 1; i <= 8; i++) {                       // skip t=0 — the start point is allowed to be close by
       const t = i / 8;
       const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
-      for (const o of chickenObstacles()) {
+      for (const o of obstacles) {
         if (o.ax !== undefined) {                       // wall segment — use the same circle-vs-segment test as the girl
           const hit = collideSegment(x, z, o, 0.30);
           if (hit) return false;
@@ -1238,8 +1292,9 @@
     return true;
   }
 
-  // Push an animal (chicken or Ozzy) out of walls / fence segments / circular obstacles — same approach as the girl's collision response
-  function pushPetOut(petGroup, isOzzy) {
+  // Push an animal (chicken, rooster or Ozzy) out of walls / fence segments / circular obstacles — same approach as the girl's collision response.
+  // `others` is the list of pet colliders it must keep clear of (the other animals).
+  function pushPetOut(petGroup, others) {
     const radius = 0.30;                       // body radius used for wall/fence tests (matches pathClear)
     let px = petGroup.position.x, pz = petGroup.position.z;
     for (const w of houseWalls) {
@@ -1268,9 +1323,8 @@
     // the car body — box footprint, same clearance as the circular obstacles
     const hitCar = collideCarBox(px, pz, radius);
     if (hitCar) { px = hitCar[0]; pz = hitCar[1]; }
-    // the other pet is an obstacle too — keep them from overlapping each other
-    const other = isOzzy ? chickenCollider : ozzyCollider;
-    if (other) {
+    // the other pets are obstacles too — keep them from overlapping each other
+    for (const other of others) {
       const dx = px - other.x, dz = pz - other.z;
       const d = Math.hypot(dx, dz);
       if (d < other.r + radius && d > 1e-6) {
@@ -1296,9 +1350,133 @@
       if (petCount < 3 && dGirl < 4.5) continue;         // before being caught — don't wander close to her (no oscillation while she stands still)
       const cand = new THREE.Vector3(tx, 0, tz);
       if (petCount < 3 && !pathClearOfGirl(chicken.position, cand)) continue;   // before being caught — don't walk a path that passes close to her either
-      if (pathClear(chicken.position, cand)) return cand;    // straight line must not clip obstacles
+      if (pathClear(chicken.position, cand, animalObstacles())) return cand;    // straight line must not clip obstacles
     }
     return null;                                       // nowhere sensible — stay put and try again later
+  }
+
+  // ------------------------ the rooster always runs from you — never stops and never lays eggs ------------------------
+  const roosterHome = new THREE.Vector3(-7.8, 0, 2.6);   // where it usually naps in open grass on the west side of the island
+  let roosterState = 'idle';            // 'idle' (resting) or 'walk' (heading to a chosen spot)
+  let roosterTimer = 1.2 + rand() * 1.8;     // time until it decides to move again
+  const roosterTarget = new THREE.Vector3(roosterHome.x, 0, roosterHome.z);
+  let roosterWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
+  let roosterHop = null;                       // mid-hop arc state (null when not hopping) — same rim leap as the chicken
+  let roosterWalkElapsed = 0;           // time spent walking toward the current target — aborts a stuck walk (e.g. door shut mid-walk)
+
+  function pickRoosterTarget() {
+    // shut door + rooster inside the house — nowhere sensible to go; stay put and wait it out
+    if (!doorOpen && Math.abs(rooster.position.x - HOUSE_X) < 1.9 && Math.abs(rooster.position.z - HOUSE_Z) < 1.6) return null;
+    // shut door + girl inside the house and the rooster near her (footprint + doorway/path side) — stay put instead of wandering away
+    const girlInsideFootprint = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;
+    if (!doorOpen && girlInsideFootprint && Math.abs(rooster.position.x - HOUSE_X) < 3.0 && Math.abs(rooster.position.z - HOUSE_Z) < 2.6) return null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island
+      const tx = roosterHome.x + Math.cos(a) * r;
+      const tz = roosterHome.z + Math.sin(a) * r;
+      if (Math.hypot(tx, tz) > 14.2) continue;           // stay on the island
+      const dGirl = Math.hypot(tx - girlPos.x, tz - girlPos.z);
+      if (dGirl < 4.5) continue;         // always — never wander close to her (no oscillation while she stands still)
+      const cand = new THREE.Vector3(tx, 0, tz);
+      if (!pathClearOfGirl(rooster.position, cand)) continue;   // never walk a path that passes close to her either
+      if (pathClear(rooster.position, cand, animalObstacles())) return cand;    // straight line must not clip obstacles
+    }
+    return null;                                       // nowhere sensible — stay put and try again later
+  }
+
+  function updateRooster(dt, t) {
+    let roosterFleeing = false;                       // declared here so the animation below can see it
+    if (roosterHop) {
+      // mid-hop — arc over/past the girl instead of clamping at the rim
+      roosterFleeing = true;
+      roosterHop.t += dt / roosterHop.dur;
+      const k = Math.min(1, roosterHop.t);
+      rooster.position.x = lerp(roosterHop.fromX, roosterHop.toX, k);
+      rooster.position.z = lerp(roosterHop.fromZ, roosterHop.toZ, k);
+      rooster.position.y = Math.sin(k * Math.PI) * 1.6;                       // little arc over the grass
+      const dxh = roosterHop.toX - roosterHop.fromX, dzh = roosterHop.toZ - roosterHop.fromZ;
+      if (Math.hypot(dxh, dzh) > 0.01) rooster.rotation.y = damp(rooster.rotation.y, Math.atan2(dxh, dzh), 10, dt);
+      if (k >= 1) {                               // hop complete — the rooster never lays eggs, so nothing drops here
+        roosterHop = null; rooster.position.y = 0;
+      }
+    } else {
+      const fdx = rooster.position.x - girlPos.x, fdz = rooster.position.z - girlPos.z;
+      const fd = Math.hypot(fdx, fdz);
+      if (fd < 4.0 && fd > 1e-6) {                       // too close — run away faster than you can walk (no petCount gate — it never stops)
+        roosterFleeing = true;
+        const rrNow = Math.hypot(rooster.position.x, rooster.position.z);
+        let doHop = false;
+        if (rrNow > 13.2) {                              // backed against the rim — leap over/past the girl instead of clamping at the edge
+          const dirX = -fdx / fd, dirZ = -fdz / fd;      // toward the girl (and past her into the island interior)
+          let toX = girlPos.x + dirX * 1.9, toZ = girlPos.z + dirZ * 1.9;
+          const rrT = Math.hypot(toX, toZ); if (rrT > 14.0) { const s = 14.0 / rrT; toX *= s; toZ *= s; }
+          // don't hop into the fenced area while any segment is alive — fall back to normal flee movement instead
+          const inFence = aliveFenceSegments().length > 0 && toX > FENCE_MIN_X - 0.3 && toX < FENCE_MAX_X + 0.3 && toZ > FENCE_MIN_Z - 0.3 && toZ < FENCE_MAX_Z + 0.3;
+          // don't hop into the house either — fall back to normal flee movement instead
+          const inHouse = Math.abs(toX - HOUSE_X) < 2.15 && Math.abs(toZ - HOUSE_Z) < 1.85;
+          if (!inFence && !inHouse) {
+            roosterHop = { t: 0, dur: 0.55, fromX: rooster.position.x, fromZ: rooster.position.z, toX: toX, toZ: toZ };
+            playSound('rooster', 1.0);   // the rooster leaps over you — its sound plays only on each jump
+            doHop = true;
+          }
+        }
+        if (!doHop) {
+          // normal flee movement — collision-aware so it slides around walls/fences instead of walking through them
+          rooster.position.x += (fdx / fd) * 7.2 * dt;
+          rooster.position.z += (fdz / fd) * 7.2 * dt;
+          pushPetOut(rooster, [chickenCollider, ozzyCollider]);   // keep it out of walls / fences / the other pets — same as the chicken's flee movement
+          const rr = Math.hypot(rooster.position.x, rooster.position.z);   // keep it on the island
+          if (rr > 14.0) { const s = 14.0 / rr; rooster.position.x *= s; rooster.position.z *= s; }
+          rooster.rotation.y = damp(rooster.rotation.y, Math.atan2(fdx, fdz), 8, dt);
+        }
+      }
+    }
+
+    if (!roosterFleeing && !roosterHop) {
+      // ----- wander / rest — same calm behavior as the chicken when she is far away -----
+      if (roosterState === 'idle' || roosterState === 'rest') {
+        roosterTimer -= dt;
+        if (roosterTimer <= 0) {
+          const target = pickRoosterTarget();
+          if (target) { roosterTarget.copy(target); roosterState = 'walk'; roosterWalkElapsed = 0; }
+          else roosterTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
+        }
+      } else {                                               // 'walk' — head to the chosen spot
+        const dx = roosterTarget.x - rooster.position.x, dz = roosterTarget.z - rooster.position.z;
+        const d = Math.hypot(dx, dz);
+        roosterWalkElapsed += dt;                                // abort if stuck for too long (e.g. door shut mid-walk)
+        if (roosterWalkElapsed > 8) { roosterState = 'rest'; roosterTimer = 1 + rand() * 2; roosterWalkElapsed = 0; }
+        else if (d < 0.12) {                                        // arrived — settle down and rest for a while
+          roosterState = 'rest';
+          roosterTimer = 1.5 + rand() * 2.5;
+        } else {
+          const moveStep = Math.min(d, 2.6 * dt);                     // slow wander speed — same as the little chicken
+          rooster.position.x += (dx / d) * moveStep;
+          rooster.position.z += (dz / d) * moveStep;
+          pushPetOut(rooster, [chickenCollider, ozzyCollider]);   // keep it out of walls / fences / the other pets — same as the chicken's wander movement
+          const rr = Math.hypot(rooster.position.x, rooster.position.z);   // keep it on the island
+          if (rr > 14.0) { const s = 14.0 / rr; rooster.position.x *= s; rooster.position.z *= s; }
+          rooster.rotation.y = damp(rooster.rotation.y, Math.atan2(dx, dz), 8, dt);
+        }
+      }
+    }
+
+    // ----- tail wag + bob while walking/fleeing (same look as the chicken's calm pose) -----
+    const rAsleep = roosterState === 'rest' && !roosterFleeing;
+    const rWalking = roosterState === 'walk' || roosterFleeing;
+    if (rWalking) roosterWalkPhase += dt * 2.6;                       // accumulate a walk cycle so the bob stays in sync with movement
+    roosterTailPivot.rotation.y = Math.sin(t * (rAsleep ? 1.2 : rWalking ? 4.5 : 2.6)) * (rAsleep ? 0.18 : 0.35);
+    if (roosterHop) {
+      // mid-hop — the arc owns rooster.position.y, don't fight it with the damp
+      roosterTailPivot.rotation.z = damp(roosterTailPivot.rotation.z, 0, 6, dt);
+    } else {
+      const targetY = rAsleep ? -0.055 : rWalking ? Math.abs(Math.sin(roosterWalkPhase)) * 0.07 : 0;
+      rooster.position.y = damp(rooster.position.y, targetY, 8, dt);
+      roosterTailPivot.rotation.z = damp(roosterTailPivot.rotation.z, 0, 6, dt);
+    }
+    // keep the collision circle glued to him so you can still walk up to it
+    roosterCollider.x = rooster.position.x;
+    roosterCollider.z = rooster.position.z;
   }
 
   // ----- pet tracking + egg mechanic: until the chicken is petted 3 times it flees from you; every catch drops an egg -----
@@ -1606,7 +1784,7 @@
         const stepF = Math.min(dF, 3.4 * dt);                     // a bit faster than the wander speed so it catches up to her
         ozzy.position.x += (dxF / dF) * stepF;
         ozzy.position.z += (dzF / dF) * stepF;
-        pushPetOut(ozzy, true);                       // keep him out of walls / fences — same as the wander movement
+        pushPetOut(ozzy, [chickenCollider]);          // keep him out of walls / fences — same as the wander movement
         const rr = Math.hypot(ozzy.position.x, ozzy.position.z);
         if (rr > 14.0) { const s = 14.0 / rr; ozzy.position.x *= s; ozzy.position.z *= s; }
         ozzy.rotation.y = damp(ozzy.rotation.y, Math.atan2(dxF, dzF), 8, dt);
@@ -1630,7 +1808,7 @@
         const moveStep = Math.min(d, 2.6 * dt);                     // slow wander speed — same as the little chicken
         ozzy.position.x += (dx / d) * moveStep;
         ozzy.position.z += (dz / d) * moveStep;
-        pushPetOut(ozzy, true);                       // keep him out of walls / fences / obstacles — same as the little chicken
+        pushPetOut(ozzy, [chickenCollider]);          // keep him out of walls / fences / obstacles — same as the little chicken
         const rr = Math.hypot(ozzy.position.x, ozzy.position.z);   // keep him on the island
         if (rr > 14.0) { const s = 14.0 / rr; ozzy.position.x *= s; ozzy.position.z *= s; }
         ozzy.rotation.y = damp(ozzy.rotation.y, Math.atan2(dx, dz), 8, dt);
@@ -1695,7 +1873,7 @@
   const fallbackLoops = {};                   // name -> looping HTMLAudioElement (bee/firefly hum + car engine) — separate elements so a one-shot rev can't be stuck in a loop
   const LOOP_SOUNDS = ['bee', 'firefly', 'car-engine'];   // persistent hums that need el.loop = true
   const SOUND_NAMES = ['apple-nom', 'bee', 'birds-ambient', 'car-engine', 'car-honk', 'cat', 'chicken', 'chicken-crazy',
-    'crickets', 'door', 'fence-break', 'firefly', 'interact', 'jump', 'press', 'steps', 'win'];
+    'crickets', 'door', 'fence-break', 'firefly', 'interact', 'jump', 'press', 'rooster', 'steps', 'win'];
   const IS_FILE = location.protocol === 'file:';   // file:// pages can't fetch local files → go straight to the <audio> fallback path
   function setupFallbackAudio(name) {          // HTMLAudioElement — loads local files fine even on file:// pages
     if (fallbackAudio[name]) return;
@@ -2057,7 +2235,7 @@
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObjects([house, tree, car, chicken, ozzy, girl, ...bees.map(b => b.group)], true);
+    const hits = raycaster.intersectObjects([house, tree, car, chicken, rooster, ozzy, girl, ...bees.map(b => b.group)], true);
     if (hits.length) {
       let o = hits[0].object;
       while (o && !o.userData.label) o = o.parent;
@@ -2302,6 +2480,12 @@
     ozzyTarget.set(OZZY_HOME.x, 0, OZZY_HOME.z);
     ozzy.position.set(OZZY_HOME.x, 0, OZZY_HOME.z);
     ozzyCollider.x = OZZY_HOME.x; ozzyCollider.z = OZZY_HOME.z; ozzyCollider.r = 0.55;
+    roosterHop = null; rooster.position.y = 0;                       // no mid-hop arc left over from the last run
+    roosterState = 'idle'; roosterTimer = 1.2 + rand() * 1.8;     // the rooster naps in open grass again
+    roosterWalkElapsed = 0;                       // no half-finished stuck walk left over from the last run
+    roosterTarget.set(roosterHome.x, 0, roosterHome.z);
+    rooster.position.set(roosterHome.x, 0, roosterHome.z);
+    roosterCollider.x = roosterHome.x; roosterCollider.z = roosterHome.z;
     joyActive = false; joyVec.x = 0; joyVec.y = 0;                       // clear any held stick deflection
     const joyKnobEl = document.getElementById('joyKnob'); if (joyKnobEl) joyKnobEl.style.transform = 'translate(0px, 0px)';
     walkedDistance = 0; hudHidden = true; if (cardEl) cardEl.classList.add('hidden');   // stays hidden like at the start — press H to bring it back
@@ -2407,7 +2591,7 @@
           // normal flee movement — collision-aware so it slides around walls/fences instead of walking through them
           chicken.position.x += (fdx / fd) * 7.2 * dt;
           chicken.position.z += (fdz / fd) * 7.2 * dt;
-          pushPetOut(chicken, false);
+          pushPetOut(chicken, [ozzyCollider]);
           const rr = Math.hypot(chicken.position.x, chicken.position.z);   // keep it on the island
           if (rr > 14.0) { const s = 14.0 / rr; chicken.position.x *= s; chicken.position.z *= s; }
           chicken.rotation.y = damp(chicken.rotation.y, Math.atan2(fdx, fdz), 8, dt);
@@ -2426,7 +2610,7 @@
         const stepF = Math.min(dF, 3.4 * dt);                 // a bit faster than the wander speed so it catches up to her
         chicken.position.x += (dxF / dF) * stepF;
         chicken.position.z += (dzF / dF) * stepF;
-        pushPetOut(chicken, false);                               // keep it out of walls / fences — same as the flee movement
+        pushPetOut(chicken, [ozzyCollider]);                          // keep it out of walls / fences — same as the flee movement
         const rr = Math.hypot(chicken.position.x, chicken.position.z);   // keep it on the island
         if (rr > 14.0) { const s = 14.0 / rr; chicken.position.x *= s; chicken.position.z *= s; }
         chicken.rotation.y = damp(chicken.rotation.y, Math.atan2(dxF, dzF), 8, dt);
@@ -2454,7 +2638,7 @@
         const moveStep = Math.min(d, 2.6 * dt);                     // slow wander speed
         chicken.position.x += (dx / d) * moveStep;
         chicken.position.z += (dz / d) * moveStep;
-        pushPetOut(chicken, false);                       // keep it out of walls / fences / obstacles — same as the flee movement
+        pushPetOut(chicken, [ozzyCollider]);                   // keep it out of walls / fences / obstacles — same as the flee movement
         const rr = Math.hypot(chicken.position.x, chicken.position.z);   // keep it on the island
         if (rr > 14.0) { const s = 14.0 / rr; chicken.position.x *= s; chicken.position.z *= s; }
         chicken.rotation.y = damp(chicken.rotation.y, Math.atan2(dx, dz), 8, dt);
@@ -2520,7 +2704,7 @@
       // push the car out of the tree trunk and house walls (same segment test as the girl, bigger radius for its body)
       const carR = 1.15;
       for (const c of colliders) {
-        if (c === chickenCollider || c === carCollider || c === ozzyCollider) continue;   // don't push against the pets or itself
+        if (c === chickenCollider || c === roosterCollider || c === carCollider || c === ozzyCollider) continue;   // don't push against the pets or itself
         const dx = carState.x - c.x, dz = carState.z - c.z;
         const d = Math.hypot(dx, dz);
         if (d < c.r + carR && d > 1e-6) {
@@ -2743,6 +2927,9 @@
 
     // ----- Ozzy wanders inside the fenced area (or freely once he is free) -----
     updateOzzy(dt, t);
+
+    // ----- the rooster always runs from you — never stops and never lays eggs -----
+    updateRooster(dt, t);
 
     // ----- little clue-letters lying on the ground bob and spin gently so they catch your eye -----
     for (const l of hintLetters) {

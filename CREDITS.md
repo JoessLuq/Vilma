@@ -1,6 +1,6 @@
 # Sound credits — Vilma
 
-All sound effects in `sounds/` are real recordings except firefly, which is synthesized in-house (no real firefly recording exists — fireflies are silent). They were trimmed, normalized and converted to mono for the game; no other edits beyond that.
+All sound effects in `sounds/` are real recordings. They were trimmed, normalized and converted to mono for the game; no other edits beyond that.
 
 ## Mixkit (https://mixkit.co — free royalty-free assets)
 Source files downloaded from mixkit.co/active_storage/sfx/<id>/<id>.wav:
@@ -26,7 +26,7 @@ Source files downloaded from mixkit.co/active_storage/sfx/<id>/<id>.wav:
 | chicken-crazy | sounds/chicken-crazy.* | "Hen announcing she's lain an egg" by alys (PDSounds #542) — public domain — https://commons.wikimedia.org/wiki/File:Hen_announcing_shes_lain_an_egg.ogg |
 | press | sounds/press.* | "Knocking on wood or door" by stephan (PDSounds #198) — public domain — https://commons.wikimedia.org/wiki/File:Knocking_on_wood_or_door.ogg |
 | fence-break | sounds/fence-break.* | "Splinter of wood falls on ground" by stephan — public domain (PDSounds) — https://commons.wikimedia.org/wiki/File:Splinter_of_wood_falls_on_ground.ogg |
-| firefly | sounds/firefly.* | synthesized in-house (no real recording exists — fireflies are silent); v3 synth: basic fly buzz — fundamental ~170 Hz with harmonics (55% second, 28% third, 14% fourth) for a rough low texture, high-passed noise layer (~0.9 kHz one-pole at 0.30 relative amplitude) for airy wings, subtle 7 Hz irregularity + slow breathing envelope, edge ramps, peak normalized to 0.8 |
+| firefly | sounds/firefly.* | "Bombus buzz" by Mysid — public domain — https://commons.wikimedia.org/wiki/File:Bombus_buzz.ogg; trimmed to the continuous active segment (~3.9–9.3 s of the ~10.9 s file), short edge fades for seamless looping, peak normalized to 0.8 and converted to mono MP3 q=2 |
 
 ## Changelog
 - v0.23: apple-nom, chicken and chicken-crazy replaced with new Wikimedia Commons recordings (better quality); press added for the action button click. bee unchanged.
@@ -55,3 +55,4 @@ Source files downloaded from mixkit.co/active_storage/sfx/<id>/<id>.wav:
 - v0.53: action button hand pictogram redesigned — white filled open hand with a black outline (replaces the pencil-drawn stroke-only hand) in both the interact button and the phone hint line; same look on red and light backgrounds. No sound files changed.
 - v0.54: joystick + action / jump / help buttons now shown on desktop too (same layout as touchscreens — joystick bottom-left, buttons bottom-right); the "Press H for help" badge removed; message pill lifts above the controls on all devices. Desktop HUD otherwise unchanged. No sound files changed.
 - v0.55: autorotation now stops after manual camera adjustment (mouse/touch drag of 6 px or more — a plain click still inspects without freezing it) and restarts once she moves again; car collision model replaced with a rotated rectangle matching the mesh footprint (side clearance unchanged, ends extended past the body so she can no longer walk into the front or back of the car). No sound files changed.
+- v0.56: firefly sound replaced with a real bumblebee recording ("Bombus buzz" by Mysid — public domain — https://commons.wikimedia.org/wiki/File:Bombus_buzz.ogg); trimmed to the continuous active segment (~3.9–9.3 s of the ~10.9 s file), short edge fades for seamless looping, peak normalized to 0.8 and converted to mono MP3 q=2 — same treatment as other sounds. No other sound files changed.
