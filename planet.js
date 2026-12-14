@@ -1153,13 +1153,41 @@
     return null;                                     // no collision — leave the point alone
   }
 
+  // ----- car body footprint — a rotated rectangle matching the mesh (wheels reach ±0.97 in x, body reaches ±1.625 in z; front is local +z) -----
+  const CAR_HALF_W = 1.15, CAR_HALF_L = 1.75;   // side clearance matches the old circle radius (no regression); ends extended past the body
+
+  // Push a point out of the car's rotated-rectangle footprint — returns corrected [x, z] or null (no collision)
+  function collideCarBox(px, pz, radius) {
+    const dx = px - carState.x, dz = pz - carState.z;
+    const cosH = Math.cos(carState.heading), sinH = Math.sin(carState.heading);
+    let lx = dx * cosH - dz * sinH, lz = dx * sinH + dz * cosH;   // world → local (rotate by -heading)
+    const halfW = CAR_HALF_W, halfL = CAR_HALF_L;
+    const cx = clamp(lx, -halfW, halfW), cz = clamp(lz, -halfL, halfL);   // closest point on the footprint
+    let ox = lx - cx, oz = lz - cz;                                        // offset from that point
+    const d = Math.hypot(ox, oz);
+    if (d < radius && d > 1e-6) {
+      // outside but within `radius` of the footprint — push out to exactly `radius` distance
+      const sc = radius / d;
+      lx = cx + ox * sc; lz = cz + oz * sc;
+    } else if (d <= 1e-6) {
+      // inside the footprint or essentially on it — push out along the axis of least penetration
+      const penX = halfW - Math.abs(lx), penZ = halfL - Math.abs(lz);
+      if (penX < penZ) lx = Math.sign(lx || 1) * (halfW + radius);   // push out through the nearer side
+      else lz = Math.sign(lz || 1) * (halfL + radius);                // …or the nearer end
+    } else {
+      return null;                                                    // already far enough — no collision
+    }
+    const wx = lx * cosH + lz * sinH, wz = -lx * sinH + lz * cosH;   // local → world (rotate by +heading)
+    return [carState.x + wx, carState.z + wz];
+  }
+
   // ---------------- collision circles (keep you on the island & out of things) ----------------
   const chickenCollider = { x: -3.35, z: -1.15, r: 0.55, followChicken: true };   // chicken — you can walk up to it but not through
-  const carCollider = { x: -1.9, z: 7.4, r: 1.15, followCar: true };        // car body (approx) — synced from carState each frame
+  const carCollider = { x: -1.9, z: 7.4, halfW: CAR_HALF_W, halfL: CAR_HALF_L, followCar: true };   // box footprint — synced from carState each frame
   const colliders = [
     { x: 3.1, z: -6.4, r: 1.30 },     // tree trunk
     { x: MAILBOX_X, z: MAILBOX_Z, r: 0.30 },   // mailbox post
-    carCollider,                       // car body (approx)
+    carCollider,                       // box footprint of the car
     chickenCollider
   ];
 
@@ -1200,6 +1228,8 @@
         if (o.ax !== undefined) {                       // wall segment — use the same circle-vs-segment test as the girl
           const hit = collideSegment(x, z, o, 0.30);
           if (hit) return false;
+        } else if (o === carCollider) {               // box-shaped car body — blocked inside the expanded footprint
+          if (collideCarBox(x, z, 0.30)) return false;
         } else {                                        // circular obstacle
           if (Math.hypot(x - o.x, z - o.z) < o.r + 0.30) return false;
         }
@@ -1225,8 +1255,8 @@
       const hit = collideSegment(px, pz, s, radius);
       if (hit) { px = hit[0]; pz = hit[1]; }
     }
-    // circular obstacles — tree trunk, mailbox post and the car body
-    const circles = [{ x: 3.1, z: -6.4, r: 1.30 }, { x: MAILBOX_X, z: MAILBOX_Z, r: 0.30 }, carCollider];
+    // circular obstacles — tree trunk and mailbox post (the car body is handled separately below)
+    const circles = [{ x: 3.1, z: -6.4, r: 1.30 }, { x: MAILBOX_X, z: MAILBOX_Z, r: 0.30 }];
     for (const c of circles) {
       const dx = px - c.x, dz = pz - c.z;
       const d = Math.hypot(dx, dz);
@@ -1235,6 +1265,9 @@
         px = c.x + dx * s; pz = c.z + dz * s;
       }
     }
+    // the car body — box footprint, same clearance as the circular obstacles
+    const hitCar = collideCarBox(px, pz, radius);
+    if (hitCar) { px = hitCar[0]; pz = hitCar[1]; }
     // the other pet is an obstacle too — keep them from overlapping each other
     const other = isOzzy ? chickenCollider : ozzyCollider;
     if (other) {
@@ -1639,8 +1672,8 @@
   // ----- touch detection (pure expression — safe to evaluate here and reuse everywhere below) -----
   const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
-  // ----- follow camera state — trails behind her motion like a drone (stability delay + manual-override grace window) -----
-  let lastDragEndTime = -10;            // game time of the last orbit drag release (manual-override grace window)
+  // ----- follow camera state — trails behind her motion like a drone (stability delay + manual-orbit stop/restart) -----
+  let manualOrbit = false;               // true after a manual camera adjustment — autorotation stays stopped until she moves again
   const FOLLOW_SPEED = 0.8;             // radians per second — constant slow speed along the shortest path toward behind her facing direction, so it rotates continuously while she walks sideways/diagonally (exponential approach would spin wildly at ~4 rad/s)
   const LATERAL_OFFSET = 0;            // no sideways shift — she sits dead-centre in frame on every device
   let stableSince = -1;                 // game time when continuous steady (non-turning) movement began — used to delay the camera's reaction
@@ -2007,7 +2040,10 @@
   });
   function endPointer(e) {
     activePointers.delete(e.pointerId);
-    if (e.pointerId === dragOwner) { dragging = false; dragOwner = null; lastDragEndTime = nowSec; }   // manual orbit wins for a short grace window after release
+    if (e.pointerId === dragOwner) {
+      dragging = false; dragOwner = null;
+      if (moved >= 6) manualOrbit = true;   // a real adjustment — autorotation stays stopped until she moves again (a click to inspect an object must not freeze it)
+    }
   }
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
@@ -2513,19 +2549,24 @@
     let pz = girlPos.z + iz * speed * dt;
     if (!carMode) {
       for (const c of colliders) {
-      const dx = px - c.x, dz = pz - c.z;
-      const d = Math.hypot(dx, dz);
-      if (d < c.r && d > 1e-6) {
-        // push the girl out to exactly the circle boundary along the radial direction
-        const s = c.r / d;
-        px = c.x + dx * s;
-        pz = c.z + dz * s;
-      } else if (d <= 1e-6) {
-        // exactly on the centre: push out along the movement direction instead
-        const m = Math.hypot(ix, iz) || 1;
-        px += (ix / m) * c.r;
-        pz += (iz / m) * c.r;
-      }
+        if (c === carCollider) {                       // box footprint — push out to exactly the boundary, no extra radius
+          const hit = collideCarBox(px, pz, 0);
+          if (hit) { px = hit[0]; pz = hit[1]; }
+          continue;
+        }
+        const dx = px - c.x, dz = pz - c.z;
+        const d = Math.hypot(dx, dz);
+        if (d < c.r && d > 1e-6) {
+          // push the girl out to exactly the circle boundary along the radial direction
+          const s = c.r / d;
+          px = c.x + dx * s;
+          pz = c.z + dz * s;
+        } else if (d <= 1e-6) {
+          // exactly on the centre: push out along the movement direction instead
+          const m = Math.hypot(ix, iz) || 1;
+          px += (ix / m) * c.r;
+          pz += (iz / m) * c.r;
+        }
       }
       // house walls block her too — an open door lets her walk straight through the doorway; a shut one blocks
       for (const w of houseWalls) {
@@ -2722,13 +2763,14 @@
     // ----- third-person camera follows her motion like a drone — swings around behind her direction of travel only after she's been moving steadily for a beat (delayed reaction to turns) -----
     const moved = !carMode && len > 0 ? Math.hypot(girlPos.x - prevX, girlPos.z - prevZ) > 0.001 : false;   // did she actually move this frame — holding the key at a wall/rim must not count as moving
     const moving = (!carMode && len > 0 && moved) || (carMode && Math.abs(carState.speed) > 0.4);   // walking input that actually displaced her, or the car rolling along
+    if (moving) manualOrbit = false;                       // she started moving — autorotation restarts under its normal rules
     // The camera must never fight her movement: while she walks toward the camera it stays put — only straight/diagonal/sideways walking (or driving) may swing it around behind her facing direction.
     let skipFollow = false;
     if (!carMode && len > 0) {
       const toward = ix * Math.sin(camAngle) + iz * Math.cos(camAngle);       // dot with direction girl->camera (positive = walking toward the camera)
       if (toward > 0.3) skipFollow = true;                                       // walking straight at the camera — no follow, it would spin wildly
     }
-    if (moving && !dragging && t - lastDragEndTime > 1.0 && !skipFollow) {     // manual orbit wins during drag + a short grace window after release
+    if (moving && !dragging && !manualOrbit && !skipFollow) {   // autorotation restarts as soon as she moves again — the flag was cleared above
       let inputAngle;                                                       // screen-space direction of travel — robust to camera rotation, so a legitimate swing never resets the timer mid-swing
       if (carMode) {
         inputAngle = carState.heading;                                       // driving: heading is the only "direction" we have — steering past ~20° counts as a turn
@@ -2769,7 +2811,7 @@
     camera.position.z = damp(camera.position.z, desired.z, 7, dt);
     camera.lookAt(target);
 
-    // ----- attract mode — swings the camera so she sees the furthest point of the planet (not her back). Inside the center circle or inside the house it stops rotating, unless she stands still for 2 s — then it loops around her in a different direction each time it starts -----
+    // ----- attract mode — swings the camera so she sees the furthest point of the planet (not her back). Inside the center circle or inside the house it stops rotating, unless she stands still for 2 s — then it loops around her in a different direction each time it starts. It stays stopped after a manual camera adjustment until she moves again -----
     const dCenter = Math.hypot(girlPos.x, girlPos.z);                     // distance from planet centre (origin)
     const inHouse = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;   // inside the house footprint — treated like the center circle so auto-rotation loops around her instead of swinging outside through the walls
     const inCenter = dCenter < CENTER_RADIUS || inHouse;
@@ -2785,11 +2827,11 @@
     } else {
       stillSinceCenter = -1;                                               // moving / outside the center circle / house — reset it
     }
-    const looping = inCenter && stillSinceCenter >= 0 && (t - stillSinceCenter) > 2.0 && !dragging;
+    const looping = inCenter && stillSinceCenter >= 0 && (t - stillSinceCenter) > 2.0 && !dragging && !manualOrbit;
     if (looping) {
       if (!wasLooping) attractDir = -attractDir;                           // each time the loop starts it goes one way then the other — different direction every activation
       camAngle += attractDir * dt * ATTRACT_SPEED;                        // continuous slow orbit around her, in a loop
-    } else if (!inCenter && t - lastInputTime > ATTRACT_DELAY && !dragging) {
+    } else if (!inCenter && t - lastInputTime > ATTRACT_DELAY && !dragging && !manualOrbit) {
       const farX = dCenter < 0.01 ? 16 : -girlPos.x * (16 / dCenter);       // furthest point on the island edge — opposite side of the planet from where she stands
       const farZ = dCenter < 0.01 ? 0 : -girlPos.z * (16 / dCenter);
       const dirX = farX - girlPos.x, dirZ = farZ - girlPos.z;               // direction from her to the furthest point
