@@ -2,19 +2,17 @@
    Caches the game's static files so it works offline once loaded. */
 // Bump this on every change to the game (each prompt/change = one version higher).
 // The cache name is derived from it, so installed PWAs re-precache fresh copies instead of serving stale content forever.
-const VERSION = 'v0.68';
+const VERSION = 'v0.69';
 const CACHE = 'vilma-' + VERSION;
 const ASSETS = [
   './index.html',
   './planet.js',
   './three.min.js',
   './manifest.webmanifest',
-  './planet-sphere-icon.svg',
-  './planet-sphere-icon192.png',
-  './planet-sphere-icon512.png',
-  './planet-sphere-maskable192.png',
-  './planet-sphere-maskable512.png',
-  './apple-touch-icon.png',
+  './icons/Vilma_Gem_v.jpeg.svg',
+  './icons/Vilma_Gem_192.png',
+  './icons/Vilma_Gem_512.png',
+  './icons/Vilma_Gem_920.png',
   // sounds (v0.41) — MP3 only (universal: Chrome/Edge/Firefox AND Safari/iOS)
   './sounds/steps.mp3',
   './sounds/jump.mp3',
