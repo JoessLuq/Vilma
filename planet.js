@@ -1391,9 +1391,17 @@
     const girlInsideFootprint = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;
     if (!doorOpen && girlInsideFootprint && Math.abs(chicken.position.x - HOUSE_X) < 3.0 && Math.abs(chicken.position.z - HOUSE_Z) < 2.6) return null;
     for (let attempt = 0; attempt < 20; attempt++) {
-      const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island
-      const tx = chickenHome.x + Math.cos(a) * r;
-      const tz = chickenHome.z + Math.sin(a) * r;
+      let tx, tz;
+      if (NIGHT && rand() < 0.75) {
+        // night — bias targets toward the fence pen / east half of the island so she can catch them in
+        const a = rand() * TAU, r = 1.5 + rand() * 7.5;   // around the pen centre (east side)
+        tx = ((FENCE_MIN_X + FENCE_MAX_X) / 2) + Math.cos(a) * r;
+        tz = ((FENCE_MIN_Z + FENCE_MAX_Z) / 2) + Math.sin(a) * r;
+      } else {
+        const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island (day behavior unchanged)
+        tx = chickenHome.x + Math.cos(a) * r;
+        tz = chickenHome.z + Math.sin(a) * r;
+      }
       if (Math.hypot(tx, tz) > 14.2) continue;           // stay on the island
       const dGirl = Math.hypot(tx - girlPos.x, tz - girlPos.z);
       if (petCount < 3 && dGirl < 4.5) continue;         // before being caught — don't wander close to her (no oscillation while she stands still)
@@ -1438,9 +1446,17 @@
     const girlInsideFootprint = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;
     if (!doorOpen && girlInsideFootprint && Math.abs(rooster.position.x - HOUSE_X) < 3.0 && Math.abs(rooster.position.z - HOUSE_Z) < 2.6) return null;
     for (let attempt = 0; attempt < 20; attempt++) {
-      const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island
-      const tx = roosterHome.x + Math.cos(a) * r;
-      const tz = roosterHome.z + Math.sin(a) * r;
+      let tx, tz;
+      if (NIGHT && rand() < 0.75) {
+        // night — bias targets toward the fence pen / east half of the island so she can catch them in
+        const a = rand() * TAU, r = 1.5 + rand() * 7.5;   // around the pen centre (east side)
+        tx = ((FENCE_MIN_X + FENCE_MAX_X) / 2) + Math.cos(a) * r;
+        tz = ((FENCE_MIN_Z + FENCE_MAX_Z) / 2) + Math.sin(a) * r;
+      } else {
+        const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island (day behavior unchanged)
+        tx = roosterHome.x + Math.cos(a) * r;
+        tz = roosterHome.z + Math.sin(a) * r;
+      }
       if (Math.hypot(tx, tz) > 14.2) continue;           // stay on the island
       const dGirl = Math.hypot(tx - girlPos.x, tz - girlPos.z);
       if (dGirl < 4.5) continue;         // always — never wander close to her (no oscillation while she stands still)
