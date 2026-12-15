@@ -37,6 +37,10 @@
   const MODE = new URLSearchParams(location.search).get('mode') === 'night' ? 'night' : 'day';
   const NIGHT = MODE === 'night';
 
+  // ----- night level start positions — girl and Ozzy are both inside the house (door shut but unlocked), fence up and empty, car gone, rooster hidden -----
+  const NIGHT_GIRL_START = new THREE.Vector3(-5.5, 0, -2.85);   // local to the house: dx=-0.7, dz=+0.75 — clear of the key and Ozzy
+  const NIGHT_OZZY_HOME = new THREE.Vector3(-4.35, 0, -4.25);    // local to the house: dx=+0.45, dz=-0.65 — inside the footprint too
+
   // night-only page tweaks — title, theme colour and the little "· NIGHT" tag in the help card
   if (NIGHT) {
     document.title = 'Vilma (Night) — A tiny world to explore';
@@ -54,6 +58,10 @@
     transitionStarted = true;
     const overlay = document.getElementById('fadeOverlay');
     if (overlay) overlay.classList.add('fading-to-black');   // CSS: opacity 0→1 over ~2.5 s, pointer-events all
+    if (NIGHT && nextMode === 'day') {                       // night → day — big 'Game Over' during the black hold
+      const gameOver = document.getElementById('gameOverText');
+      if (gameOver) setTimeout(() => gameOver.classList.add('show'), 2500);   // appear once fully black — stays until the reload below
+    }
     setTimeout(() => {                        // hold black for 3 s after the fade completes, then reload into the other mode
       try { sessionStorage.setItem('vilmaFadeIn', '1'); } catch (e) {}
       location.href = '?mode=' + nextMode;
@@ -75,6 +83,9 @@
       setTimeout(() => overlay.classList.remove('fading-in'), 2200);
     }, 60);
   })();
+
+  // boot paint is over — the overlay (or night backdrop) takes over from here on
+  document.documentElement.classList.remove('boot-black');
 
   // ---------------- DOM / renderer ----------------
   const host = document.getElementById('scene');
@@ -598,6 +609,7 @@
   car.position.set(-1.9, 0, 7.4);
   car.rotation.y = Math.PI * 0.22; // nose pointing toward the camera / south-east
   world.add(car);
+  if (NIGHT) car.visible = false;   // night level — the car is gone
   car.userData.label = 'A little red car';
 
   const carBodyMat = M(0xd94f3d, { roughness: .45, metalness: .15 });
@@ -699,12 +711,13 @@
   const rooster = new THREE.Group();
   rooster.position.set(-7.8, 0, 2.6);   // west side of the island in open grass — away from the chicken (doorstep) and Ozzy (fenced area)
   world.add(rooster);
+  rooster.visible = false;                // both levels start with the rooster hidden — it leaps out from behind the tree once she jumps under it with Ozzy on her head
   rooster.userData.label = 'A little rooster';
   // scale it up a touch so it reads as bigger than the little chicken next to it
   rooster.scale.setScalar(0.62);
 
-  const rBodyMat = M(0x8a5a2b, { roughness: .95 });        // brown body — distinct from the cream chicken
-  const rWingMat = M(0x6e4520, { roughness: .95 });         // darker tan wings / tail fan
+  const rBodyMat = M(0xffffff, { roughness: .95 });        // white body — distinct from the cream chicken
+  const rWingMat = M(0xd9d4c8, { roughness: .95 });         // soft grey wings / tail fan
   // round haunches + chest (sitting pose)
   const rHaunch = sphere(0.42, 14, 10, rBodyMat, rooster, 0, 0.34, -0.05);
   rHaunch.scale.set(1.15, 0.85, 1.25);
@@ -717,16 +730,16 @@
   rWingR.scale.set(0.45, 1.15, 0.85);
   // head + bigger red comb bumps on top
   const rHead = sphere(0.34, 16, 12, rBodyMat, rooster, 0, 1.02, 0.10);
-  const rCombGeo = new THREE.SphereGeometry(0.11, 8, 6);
+  const rCombGeo = new THREE.SphereGeometry(0.13, 8, 6);
   for (let i = -1; i <= 1; i++) {
-    const bump = mesh(rCombGeo, M(0xe23b3b, { roughness: .7 }), rooster, i * 0.15, 1.33 + Math.abs(i) * -0.04, 0.06);
-    bump.scale.set(1, 1.5, 1);
+    const bump = mesh(rCombGeo, M(0xe23b3b, { roughness: .7 }), rooster, i * 0.17, 1.34 + Math.abs(i) * -0.05, 0.06);
+    bump.scale.set(1, 1.9, 1);
   }
   // orange cone beak pointing forward + a wattle hanging under it
   const rBeak = mesh(new THREE.ConeGeometry(0.09, 0.24, 8), M(0xff9f2e, { roughness: .6 }), rooster, 0, 0.98, 0.44);
   rBeak.rotation.x = Math.PI / 2;
-  const rWattle = mesh(new THREE.SphereGeometry(0.07, 8, 6), M(0xe23b3b, { roughness: .7 }), rooster, 0, 0.86, 0.40);
-  rWattle.scale.set(1, 1.5, 1);
+  const rWattle = mesh(new THREE.SphereGeometry(0.08, 8, 6), M(0xe23b3b, { roughness: .7 }), rooster, 0, 0.86, 0.40);
+  rWattle.scale.set(1, 1.6, 1);
   // dark eyes
   sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), rooster, -0.13, 1.08, 0.40);
   sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), rooster, 0.13, 1.08, 0.40);
@@ -1240,9 +1253,8 @@
   const colliders = [
     { x: 3.1, z: -6.4, r: 1.30 },     // tree trunk
     { x: MAILBOX_X, z: MAILBOX_Z, r: 0.30 },   // mailbox post
-    carCollider,                       // box footprint of the car
-    chickenCollider,
-    roosterCollider
+    ...(NIGHT ? [] : [carCollider]),           // box footprint of the car — gone at night
+    chickenCollider                       // the rooster is hidden at start — its collider is added only once it's revealed (see revealRooster)
   ];
 
   // ---------------- the chicken wanders around from time to time ----------------
@@ -1320,9 +1332,11 @@
         px = c.x + dx * s; pz = c.z + dz * s;
       }
     }
-    // the car body — box footprint, same clearance as the circular obstacles
-    const hitCar = collideCarBox(px, pz, radius);
-    if (hitCar) { px = hitCar[0]; pz = hitCar[1]; }
+    // the car body — box footprint, same clearance as the circular obstacles (gone at night)
+    if (!NIGHT) {
+      const hitCar = collideCarBox(px, pz, radius);
+      if (hitCar) { px = hitCar[0]; pz = hitCar[1]; }
+    }
     // the other pets are obstacles too — keep them from overlapping each other
     for (const other of others) {
       const dx = px - other.x, dz = pz - other.z;
@@ -1333,6 +1347,41 @@
       }
     }
     petGroup.position.x = px; petGroup.position.z = pz;
+  }
+
+  // Night level — is an animal backed against an alive fence segment while running away from her?
+  // True when it sits within ~0.45 m of a segment and its away-from-her direction pushes into that segment.
+  function backedAgainstFence(px, pz, dirX, dirZ) {
+    for (const s of aliveFenceSegments()) {
+      const dx = s.bx - s.ax, dz = s.bz - s.az;
+      const len2 = dx * dx + dz * dz; if (len2 < 1e-9) continue;
+      let t = ((px - s.ax) * dx + (pz - s.az) * dz) / len2;
+      t = clamp(t, 0, 1);
+      const cx = s.ax + dx * t, cz = s.az + dz * t;
+      const ox = px - cx, oz = pz - cz;                       // animal → closest point on the segment (pointing away from it is this vector)
+      const d = Math.hypot(ox, oz);
+      if (d > 0.45 || d < 1e-6) continue;
+      // moving along `awayDir` pushes INTO the segment when it has a component toward that point — i.e. opposite to this vector
+      if (dirX * ox + dirZ * oz < 0) return true;
+    }
+    return false;
+  }
+
+  // Night level — hop target for an animal backed against the fence: leap into/past the pen instead of sliding along it.
+  function fenceHopTarget(px, pz, dirX, dirZ) {
+    const inside = px > FENCE_MIN_X && px < FENCE_MAX_X && pz > FENCE_MIN_Z && pz < FENCE_MAX_Z;
+    let toX, toZ;
+    if (inside) {                       // already in the pen — leap over/past her into the interior (same idea as the rim hop)
+      const dGirl = Math.hypot(girlPos.x - px, girlPos.z - pz) || 1;
+      toX = girlPos.x + ((girlPos.x - px) / dGirl) * 1.9;   // past her on the far side from the animal — same idea as the rim hop
+      toZ = girlPos.z + ((girlPos.z - pz) / dGirl) * 1.9;
+    } else {                             // outside — leap into the pen, clamped to interior margins
+      toX = px + dirX * 2.6;
+      toZ = pz + dirZ * 2.6;
+    }
+    toX = clamp(toX, FENCE_MIN_X + 0.45, FENCE_MAX_X - 0.45);
+    toZ = clamp(toZ, FENCE_MIN_Z + 0.45, FENCE_MAX_Z - 0.45);
+    return { x: toX, z: toZ };
   }
 
   function pickChickenTarget() {
@@ -1363,6 +1412,24 @@
   let roosterWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
   let roosterHop = null;                       // mid-hop arc state (null when not hopping) — same rim leap as the chicken
   let roosterWalkElapsed = 0;           // time spent walking toward the current target — aborts a stuck walk (e.g. door shut mid-walk)
+  let roosterRevealed = false;                // both levels — true once she jumps under the tree with Ozzy on her head and the hidden rooster leaps out from behind it
+
+  function revealRooster() {
+    if (roosterRevealed) return;                   // already revealed — he's back in the world now, no need to pop him out again
+    roosterRevealed = true;
+    const dxh = girlPos.x - TREE_X, dzh = girlPos.z - TREE_Z;   // tree → girl direction — he leaps out from behind the trunk toward her and past her
+    let dl = Math.hypot(dxh, dzh);
+    if (dl < 0.01) { dxh = 1; dzh = 0; dl = 1; }                 // she's right on the trunk — pick any direction
+    const dirX = dxh / dl, dirZ = dzh / dl;
+    const startX = TREE_X - dirX * 1.1, startZ = TREE_Z - dirZ * 1.1;   // just behind the trunk (far side from her) — he was hiding there
+    let toX = girlPos.x + dirX * 1.9, toZ = girlPos.z + dirZ * 1.9;     // land past her into view
+    const rrT = Math.hypot(toX, toZ); if (rrT > 14.0) { const s = 14.0 / rrT; toX *= s; toZ *= s; }   // keep the landing spot on the island
+    rooster.position.set(startX, 0, startZ);
+    rooster.visible = true;                       // out from hiding — he's back in the world now
+    colliders.push(roosterCollider);              // you can walk up to him again (he was never in it at night)
+    roosterHop = { t: 0, dur: 0.55, fromX: startX, fromZ: startZ, toX: toX, toZ: toZ };   // the same rim-leap arc as his normal hops
+    playSound('rooster', 1.0);                    // its sound plays only when it jumps — this is a jump too
+  }
 
   function pickRoosterTarget() {
     // shut door + rooster inside the house — nowhere sensible to go; stay put and wait it out
@@ -1410,15 +1477,21 @@
           const dirX = -fdx / fd, dirZ = -fdz / fd;      // toward the girl (and past her into the island interior)
           let toX = girlPos.x + dirX * 1.9, toZ = girlPos.z + dirZ * 1.9;
           const rrT = Math.hypot(toX, toZ); if (rrT > 14.0) { const s = 14.0 / rrT; toX *= s; toZ *= s; }
-          // don't hop into the fenced area while any segment is alive — fall back to normal flee movement instead
+          // don't hop into the fenced area while any segment is alive — fall back to normal flee movement instead (night level allows landing inside the empty fence)
           const inFence = aliveFenceSegments().length > 0 && toX > FENCE_MIN_X - 0.3 && toX < FENCE_MAX_X + 0.3 && toZ > FENCE_MIN_Z - 0.3 && toZ < FENCE_MAX_Z + 0.3;
           // don't hop into the house either — fall back to normal flee movement instead
           const inHouse = Math.abs(toX - HOUSE_X) < 2.15 && Math.abs(toZ - HOUSE_Z) < 1.85;
-          if (!inFence && !inHouse) {
+          if ((NIGHT || !inFence) && !inHouse) {
             roosterHop = { t: 0, dur: 0.55, fromX: rooster.position.x, fromZ: rooster.position.z, toX: toX, toZ: toZ };
             playSound('rooster', 1.0);   // the rooster leaps over you — its sound plays only on each jump
             doHop = true;
           }
+        }
+        if (!doHop && NIGHT && backedAgainstFence(rooster.position.x, rooster.position.z, fdx / fd, fdz / fd)) {   // night level — backed against a fence segment while running away → leap into/past the pen instead of sliding along it
+          const hopTarget = fenceHopTarget(rooster.position.x, rooster.position.z, fdx / fd, fdz / fd);
+          roosterHop = { t: 0, dur: 0.55, fromX: rooster.position.x, fromZ: rooster.position.z, toX: hopTarget.x, toZ: hopTarget.z };
+          playSound('rooster', 1.0);   // the rooster leaps into/past the pen — its sound plays only on each jump
+          doHop = true;
         }
         if (!doHop) {
           // normal flee movement — collision-aware so it slides around walls/fences instead of walking through them
@@ -1519,7 +1592,7 @@
   }
 
   // ----- hint letters: interacting with the mailbox drops three little letters nearby — each one is a tiny clue -----
-  const HINT_LETTER_TEXTS = ['Free Ozzy.', 'Collect 5 eggs.', 'Eat some apples.'];
+  const HINT_LETTER_TEXTS = NIGHT ? ['Dad fixed fence', 'Find rooster', 'Catch them poultry!'] : ['Free Ozzy.', 'Collect 5 eggs.', 'Eat some apples.'];   // night — the mail tells her Dad fixed the fence and to find/catch the poultry
   const hintLetters = [];                 // { group, text } — the letter lying on the ground, or null once picked up
   let hintLettersSpawned = false;         // true once the mailbox has dropped its three letters (only one set at a time)
 
@@ -1639,9 +1712,30 @@
 
   function aliveFenceSegments() { return fenceSegments.filter(s => s.alive); }
 
+  // ----- small lamp near the fence — a little post just outside the northwest corner of the pen; glows warm at night like the house light -----
+  const LAMP_X = FENCE_MIN_X - 0.42, LAMP_Z = FENCE_MIN_Z - 0.45;   // clear of the tree's blocked zone and the pen interior — just outside both fence lines
+  const lamp = new THREE.Group();
+  lamp.position.set(LAMP_X, 0, LAMP_Z);
+  world.add(lamp);
+  lamp.userData.label = 'A little fence lamp';
+  const lampMetalMat = M(0x3a4149, { roughness: .6, metalness: .35 });   // dark iron — same family as the mailbox post
+  cyl(0.16, 0.20, 0.10, 12, lampMetalMat, lamp, 0, 0.05, 0);            // little foot
+  cyl(0.045, 0.055, 1.15, 10, lampMetalMat, lamp, 0, 0.62, 0);           // post
+  const lampGlassMat = new THREE.MeshStandardMaterial({ color: NIGHT ? 0xffe6a8 : 0xd9d2c4, emissive: NIGHT ? 0xffc978 : 0x000000, emissiveIntensity: NIGHT ? 1.6 : 0, roughness: .35 });
+  sphere(0.13, 12, 10, lampGlassMat, lamp, 0, 1.28, 0);                   // glass globe — glows at night
+  mesh(new THREE.ConeGeometry(0.20, 0.16, 12), lampMetalMat, lamp, 0, 1.46, 0);   // little cap on top
+  shadowed(lamp);
+  if (NIGHT) {                                        // warm pool of light near the fence — same pattern as the house light
+    const lampLight = new THREE.PointLight(0xffc978, 5, 6.5, 2);
+    lampLight.position.set(0, 1.28, 0);               // local to the lamp group — hangs at the glass globe
+    lamp.add(lampLight);
+  }
+  colliders.push({ x: LAMP_X, z: LAMP_Z, r: 0.28 });   // static post — blocks her and the animals like the mailbox post (car pushes out of it too)
+
   // ----- Ozzy — a little grey and white cat locked inside the fenced area -----
   const ozzy = new THREE.Group();
-  ozzy.position.set(7.0, 0, -0.8);                       // east side of the island, just inside the fenced area
+  if (NIGHT) ozzy.position.set(NIGHT_OZZY_HOME.x, 0, NIGHT_OZZY_HOME.z);   // night level — Ozzy is in the house with the girl
+  else ozzy.position.set(7.0, 0, -0.8);                       // east side of the island, just inside the fenced area
   world.add(ozzy);
   ozzy.userData.label = 'A little grey and white cat';
   ozzy.scale.setScalar(0.55);
@@ -1676,10 +1770,11 @@
   mesh(new THREE.TubeGeometry(ozzyTailCurve, 20, 0.085, 8, false), ozzyFurMat, ozzyTailPivot, 0, 0, 0);
   shadowed(ozzy);
 
-  const OZZY_HOME = new THREE.Vector3(7.0, 0, -0.8);   // where he usually naps inside the fenced area
+  const OZZY_HOME = new THREE.Vector3(NIGHT ? NIGHT_OZZY_HOME.x : 7.0, 0, NIGHT ? NIGHT_OZZY_HOME.z : -0.8);   // where he usually naps — inside the house at night (with the girl), inside the fenced area by day
   let ozzyState = 'idle';            // 'idle' (resting) or 'walk' (heading to a chosen spot)
   let ozzyTimer = 1.2 + rand() * 1.8;     // time until he decides to move again
   const ozzyTarget = new THREE.Vector3(OZZY_HOME.x, 0, OZZY_HOME.z);
+  let ozzyWalkElapsed = 0;           // time spent walking toward the current target — aborts a stuck walk (e.g. door shut mid-walk)
   let ozzyWalkPhase = 0;                       // accumulated walk cycle used for the walking bob
   let ozzyFreed = false;                        // true once every fence segment is destroyed — he wanders freely now
   let ozzyOnHead = null;                       // { t, dur, fromX, fromZ, heartTimer } while he rides on her head (null otherwise)
@@ -1721,7 +1816,7 @@
     }
     for (let attempt = 0; attempt < 20; attempt++) {
       let tx, tz;
-      if (ozzyFreed) {                                     // free — wander the whole island like a normal cat
+      if (ozzyFreed || NIGHT) {                           // free — wander the whole island like a normal cat (night level: he's out of the house and not locked in anything)
         const a = rand() * TAU, r = 1.2 + rand() * 11.5;
         tx = OZZY_HOME.x + Math.cos(a) * r; tz = OZZY_HOME.z + Math.sin(a) * r;
         if (Math.hypot(tx, tz) > 14.2) continue;           // stay on the island
@@ -1795,15 +1890,18 @@
       ozzyTimer -= dt;
       if (ozzyTimer <= 0) {
         const target = pickOzzyTarget();
-        if (target) { ozzyTarget.copy(target); ozzyState = 'walk'; }
+        if (target) { ozzyTarget.copy(target); ozzyState = 'walk'; ozzyWalkElapsed = 0; }
         else ozzyTimer = 1 + rand() * 2;                       // nowhere sensible — wait and try again later
       }
     } else {                                               // 'walk' — head to the chosen spot
       const dx = ozzyTarget.x - ozzy.position.x, dz = ozzyTarget.z - ozzy.position.z;
       const d = Math.hypot(dx, dz);
-      if (d < 0.12) {                                        // arrived — settle down and rest for a while
+      ozzyWalkElapsed += dt;                       // abort if stuck for too long (e.g. door shut mid-walk)
+      if (ozzyWalkElapsed > 8) { ozzyState = 'rest'; ozzyTimer = 1 + rand() * 2; ozzyWalkElapsed = 0; }
+      else if (d < 0.12) {                                        // arrived — settle down and rest for a while
         ozzyState = 'rest';
         ozzyTimer = 1.5 + rand() * 2.5;
+        ozzyWalkElapsed = 0;
       } else {
         const moveStep = Math.min(d, 2.6 * dt);                     // slow wander speed — same as the little chicken
         ozzy.position.x += (dx / d) * moveStep;
@@ -1841,11 +1939,11 @@
 
   // ---------------- input / camera state ----------------
   const keys = {};
-  let camAngle = Math.PI * 0.25;      // camera sits south-east of the girl, looking north-west
+  let camAngle = NIGHT ? Math.PI * 1.5 : Math.PI * 0.25;   // night — due west so she is seen through the left wall's big side window; day — south-east of her, looking north-west
   let camPitch = 0.36;                // elevation angle (radians) — lowered so more sky is visible in frame
   let camDist = 10.5;                 // distance from target — slightly pulled back to fit the tree crown + sky in view
   const TARGET_HEIGHT = 1.35;         // look at a point above the girl's feet
-  const girlPos = new THREE.Vector3(1.2, 0, 4.6);   // declared early so URL parameters can override it
+  const girlPos = new THREE.Vector3(NIGHT ? NIGHT_GIRL_START.x : 1.2, 0, NIGHT ? NIGHT_GIRL_START.z : 4.6);   // declared early so URL parameters can override it — night starts inside the house
 
   // ----- touch detection (pure expression — safe to evaluate here and reuse everywhere below) -----
   const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -2052,7 +2150,7 @@
   let driving = false;                                // she is currently behind the wheel
 
   function hopIntoCar() {
-    if (carMode) return;
+    if (carMode || NIGHT) return;   // the car is gone at night — she can never board it
     carMode = true; driving = false;
     carState.speed = 0;                 // start from a standstill every time she hops in
     playSound('car-engine', 0.9);        // engine rev…
@@ -2140,13 +2238,13 @@
       if (!houseUnlocked) { showMessage('Door is locked', 2400); return; }   // locked — tell her so
       startDoorSwing(!doorOpen); return;
     }
-    if (dCar < 3.0) {                                        // near the car → hop in and ride around
+    if (dCar < 3.0 && !NIGHT) {                             // near the car → hop in and ride around (the car is gone at night)
       if (!hasKey) { showMessage('Find the key', 2400); return; }   // locked — point her at the house where it lies
       hopIntoCar(); return;
     }
     const dOzzy = Math.hypot(girlPos.x - ozzy.position.x, girlPos.z - ozzy.position.z);
     if (dOzzy < 2.6) {                                       // near Ozzy → pet him (only once the fence is destroyed and he is free)
-      if (!ozzyFreed) return;                                // locked in the fence — no hint, just nothing happens
+      if (!ozzyFreed && !NIGHT) return;                        // locked in the fence — no hint, just nothing happens (night mode lets her pet him anyway so he can ride on her head)
       ozzyOnHead = { t: 0, dur: 5.0, fromX: ozzy.position.x, fromZ: ozzy.position.z, fromY: ozzy.position.y, heartTimer: 0.05 };   // he leaps onto her head and bubbles hearts
       playSound('cat', 0.9);                        // the little grey cat purrs/meows happily
       showMessage('Purr… the little grey cat is very happy!', 2600);
@@ -2159,7 +2257,7 @@
       showMessage(petCount === 3 ? 'Chirp… the little chicken is very happy! It no longer runs away!' : 'Chirp… the little chicken is very happy! 🐔', 2600);
       petTimer = 1.4; spawnHeart();
       spawnEggNearChicken();                     // every catch drops an egg (unless the basket is already full)
-    } else if (!hintLettersSpawned) showMessage("You've got mail", 2400);   // pressed Shift with nothing nearby — point her at the mailbox
+    } else if (!hintLettersSpawned) showMessage(NIGHT ? 'You got new mail' : "You've got mail", 2400);   // pressed Shift with nothing nearby — point her at the mailbox
   }
 
   // ----- single entry point for the Shift key / interact button (works in every state) -----
@@ -2235,7 +2333,10 @@
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObjects([house, tree, car, chicken, rooster, ozzy, girl, ...bees.map(b => b.group)], true);
+    const inspectTargets = [house, tree, chicken, ozzy, girl, lamp, ...bees.map(b => b.group)];
+    if (!NIGHT) inspectTargets.push(car);                       // the car is gone at night — can't be inspected
+    if (roosterRevealed) inspectTargets.push(rooster);          // hidden until revealed — same as night level
+    const hits = raycaster.intersectObjects(inspectTargets, true);
     if (hits.length) {
       let o = hits[0].object;
       while (o && !o.userData.label) o = o.parent;
@@ -2444,17 +2545,20 @@
       vy = 7.2; grounded = false;
       // shaking the tree — it drops an apple in a random direction
       if (Math.hypot(girlPos.x - TREE_X, girlPos.z - TREE_Z) < 3.2) spawnApple();
+      // night level — jump under the tree with Ozzy on her head and the hidden rooster leaps out from behind it
+      if (ozzyOnHead && !roosterRevealed && Math.hypot(girlPos.x - TREE_X, girlPos.z - TREE_Z) < 3.2) revealRooster();   // both levels — jump under the tree with Ozzy on her head and the hidden rooster leaps out from behind it
     }
   }
 
   function resetView() {
-    girlPos.set(1.2, 0, 4.6);
-    camAngle = Math.PI * 0.25; camPitch = 0.36; camDist = 10.5; vy = 0; grounded = true;
+    girlPos.set(NIGHT ? NIGHT_GIRL_START.x : 1.2, 0, NIGHT ? NIGHT_GIRL_START.z : 4.6);   // night starts inside the house again
+    camAngle = NIGHT ? Math.PI * 1.5 : Math.PI * 0.25; camPitch = 0.36; camDist = 10.5; vy = 0; grounded = true;   // night — due west (see the girl through the left wall's side window)
     doorOpen = false; carMode = false; driving = false; doorAnim = null;
     hasKey = false;                                       // the golden key is back on the floor of the house again
     if (!keyGroup.parent) house.add(keyGroup);
     // put the little red cabriolet back where it was parked by the path
     carState.x = -1.9; carState.z = 7.4; carState.heading = Math.PI * 0.22; carState.speed = 0;
+    car.visible = !NIGHT;                       // night — the car stays gone
     houseUnlocked = NIGHT;                               // by day the basket is empty again — the house is locked once more (night stays unlocked)
     petCount = 0; eggsInHand = 0; boostTime = 0;      // back to square one — no apples eaten yet, chicken runs from you again
     for (const e of eggs) world.remove(e.group);   // the little eggs are gone too
@@ -2469,7 +2573,7 @@
     mailbox.userData.label = 'A little mailbox';
     for (const s of fenceSegments) { s.alive = true; s.group.visible = true; }   // the fence is back up — Ozzy locked in again
     ozzyFreed = false;                                      // he is not free yet
-    ozzyOnHead = null; chickenHop = null; chicken.position.y = 0; petTimer = 0; houseStayTimer = 0;   // no ride on her head, no mid-hop arc and no half-finished house stay left over from the last run
+    ozzyOnHead = null; chickenHop = null; chicken.position.y = 0; petTimer = 0; houseStayTimer = 0; hasLeftHouse = false; nightWinPlayed = false;   // no ride on her head, no mid-hop arc and no half-finished house stay left over from the last run
     chickenState = 'idle'; chickenTimer = 1.2 + rand() * 1.8;     // the chicken naps by the doorstep again
     chickenFollow = false;                               // no half-finished follow left over from the last run
     ozzyFollow = false;                              // same for Ozzy — he must not be mid-follow when the game resets
@@ -2477,10 +2581,14 @@
     chickenTarget.set(chickenHome.x, 0, chickenHome.z);
     chicken.position.set(chickenHome.x, 0, chickenHome.z);
     ozzyState = 'idle'; ozzyTimer = 1.2 + rand() * 1.8;     // he naps by the house again
+    ozzyWalkElapsed = 0;                       // no half-finished stuck walk left over from the last run
     ozzyTarget.set(OZZY_HOME.x, 0, OZZY_HOME.z);
     ozzy.position.set(OZZY_HOME.x, 0, OZZY_HOME.z);
     ozzyCollider.x = OZZY_HOME.x; ozzyCollider.z = OZZY_HOME.z; ozzyCollider.r = 0.55;
     roosterHop = null; rooster.position.y = 0;                       // no mid-hop arc left over from the last run
+    if (roosterRevealed) { const i = colliders.indexOf(roosterCollider); if (i >= 0) colliders.splice(i, 1); }   // he was revealed — back to hidden again
+    roosterRevealed = false;                       // the level restarts with the rooster hidden
+    rooster.visible = false;                   // both levels start with the rooster hidden
     roosterState = 'idle'; roosterTimer = 1.2 + rand() * 1.8;     // the rooster naps in open grass again
     roosterWalkElapsed = 0;                       // no half-finished stuck walk left over from the last run
     roosterTarget.set(roosterHome.x, 0, roosterHome.z);
@@ -2514,6 +2622,8 @@
   let petTimer = 0;
   let chickenHop = null;                       // mid-hop arc state (null when not hopping) — the rim jump over/past the girl
   let houseStayTimer = 0;                  // continuous seconds spent inside the house with the door shut and Ozzy beside her — triggers the day→night / night→day transition
+  let hasLeftHouse = false;                // true once she has actually left the house footprint — a settled stay only counts as "got back into the house with Ozzy" after playing (the night level starts inside, so this keeps the timer from counting before she plays)
+  let nightWinPlayed = false;              // one-shot per run — both chicken and rooster inside the fenced area → win message + sound
   // ----- occasional ambient sounds — one ambient call every ~12–26 s (birds by day, crickets at night), a calm chicken cluck now and then, an Ozzy meow sometimes -----
   let birdsTimer = 6 + rand() * 8;            // first ambient call after a few seconds of gameplay
   let calmChickenTimer = 9 + rand() * 11;      // next calm chicken cluck in ~9–20 s
@@ -2529,6 +2639,15 @@
     const girlInsideHouse = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;
     if (girlInsideHouse && doorOpen && !chickenHop) chickenFollow = true;
     if (girlInsideHouse && doorOpen && !ozzyOnHead && ozzyFreed) ozzyFollow = true;   // Ozzy follows her in too — but only once he's free (a locked Ozzy must not follow her into the house)
+
+    // ----- night level — once the door is opened, Ozzy leaves the house and wanders around outside (he's no longer locked in it) -----
+    if (NIGHT && doorOpen && !ozzyOnHead && Math.abs(ozzy.position.x - HOUSE_X) < 1.9 && Math.abs(ozzy.position.z - HOUSE_Z) < 1.6) {
+      const outX = HOUSE_X + (rand() - 0.5) * 1.2;                       // just outside the doorway, on the path side
+      const outZ = HOUSE_Z + 2.6 + rand() * 1.5;
+      ozzyTarget.set(outX, 0, outZ);
+      ozzyState = 'walk';
+      ozzyWalkElapsed = 0;
+    }
 
     // ----- auto-leave timer: once the chicken is inside the house with an open door, if the door isn't closed within 5 s it leaves through the open doorway — but never while she is inside the house; then it stays near her instead -----
     const chickenInsideFootprint = Math.abs(chicken.position.x - HOUSE_X) < 1.9 && Math.abs(chicken.position.z - HOUSE_Z) < 1.6;
@@ -2577,15 +2696,21 @@
           const dirX = -fdx / fd, dirZ = -fdz / fd;      // toward the girl (and past her into the island interior)
           let toX = girlPos.x + dirX * 1.9, toZ = girlPos.z + dirZ * 1.9;
           const rrT = Math.hypot(toX, toZ); if (rrT > 14.0) { const s = 14.0 / rrT; toX *= s; toZ *= s; }
-          // don't hop into the fenced area while any segment is alive — fall back to normal flee movement instead
+          // don't hop into the fenced area while any segment is alive — fall back to normal flee movement instead (night level allows landing inside the empty fence)
           const inFence = aliveFenceSegments().length > 0 && toX > FENCE_MIN_X - 0.3 && toX < FENCE_MAX_X + 0.3 && toZ > FENCE_MIN_Z - 0.3 && toZ < FENCE_MAX_Z + 0.3;
           // don't hop into the house either — fall back to normal flee movement instead
           const inHouse = Math.abs(toX - HOUSE_X) < 2.15 && Math.abs(toZ - HOUSE_Z) < 1.85;
-          if (!inFence && !inHouse) {
+          if ((NIGHT || !inFence) && !inHouse) {
             chickenHop = { t: 0, dur: 0.55, fromX: chicken.position.x, fromZ: chicken.position.z, toX: toX, toZ: toZ };
             playSound('chicken-crazy', 1.0);   // the chicken leaps over you — crazier clucks too
             doHop = true;
           }
+        }
+        if (!doHop && NIGHT && backedAgainstFence(chicken.position.x, chicken.position.z, fdx / fd, fdz / fd)) {   // night level — backed against a fence segment while running away → leap into/past the pen instead of sliding along it
+          const hopTarget = fenceHopTarget(chicken.position.x, chicken.position.z, fdx / fd, fdz / fd);
+          chickenHop = { t: 0, dur: 0.55, fromX: chicken.position.x, fromZ: chicken.position.z, toX: hopTarget.x, toZ: hopTarget.z };
+          playSound('chicken-crazy', 1.0);   // the chicken leaps into/past the pen — crazier clucks too
+          doHop = true;
         }
         if (!doHop) {
           // normal flee movement — collision-aware so it slides around walls/fences instead of walking through them
@@ -2928,8 +3053,8 @@
     // ----- Ozzy wanders inside the fenced area (or freely once he is free) -----
     updateOzzy(dt, t);
 
-    // ----- the rooster always runs from you — never stops and never lays eggs -----
-    updateRooster(dt, t);
+    // ----- the rooster always runs from you — never stops and never lays eggs (hidden at start in both levels) -----
+    if (roosterRevealed) updateRooster(dt, t);   // only once the trick has revealed him
 
     // ----- little clue-letters lying on the ground bob and spin gently so they catch your eye -----
     for (const l of hintLetters) {
@@ -3002,12 +3127,24 @@
     const dCenter = Math.hypot(girlPos.x, girlPos.z);                     // distance from planet centre (origin)
     const inHouse = Math.abs(girlPos.x - HOUSE_X) < 1.9 && Math.abs(girlPos.z - HOUSE_Z) < 1.6;   // inside the house footprint — treated like the center circle so auto-rotation loops around her instead of swinging outside through the walls
     const inCenter = dCenter < CENTER_RADIUS || inHouse;
+    if (!inHouse) hasLeftHouse = true;     // she's been out — a settled stay now counts as "got back into the house with Ozzy"
 
-    // ----- day → night / night → day transition — girl AND Ozzy inside the house with the door shut for 10 s continuously fades to black, then reloads as the other mode (Ozzy in both modes — never the chicken) -----
+    // ----- night level — both chicken and rooster inside the fenced area → win! -----
+    if (NIGHT && !nightWinPlayed) {
+      const cIn = chicken.position.x > FENCE_MIN_X && chicken.position.x < FENCE_MAX_X && chicken.position.z > FENCE_MIN_Z && chicken.position.z < FENCE_MAX_Z;
+      const rIn = roosterRevealed && rooster.position.x > FENCE_MIN_X && rooster.position.x < FENCE_MAX_X && rooster.position.z > FENCE_MIN_Z && rooster.position.z < FENCE_MAX_Z;
+      if (cIn && rIn) {
+        nightWinPlayed = true;
+        playSound('win', 1.0);                       // the winning fanfare — same sound as freeing Ozzy
+        showMessage('Winner Winner, Chicken Dinner!', 3600, true);   // double size + flashes so it really stands out
+      }
+    }
+
+    // ----- day → night / night → day transition — girl AND Ozzy inside the house with the door shut for a while continuously fades to black, then reloads as the other mode (Ozzy in both modes — never the chicken). Night level waits 15 s and only counts once she has actually left the house and come back settled -----
     const ozzyInsideHouse = Math.abs(ozzy.position.x - HOUSE_X) < 2.6 && Math.abs(ozzy.position.z - HOUSE_Z) < 2.3;   // footprint + doorway/path side — Ozzy counts as settled even in the doorway
-    if (!transitionStarted && ozzyFreed) {
-      if (inHouse && ozzyInsideHouse && !doorOpen) houseStayTimer += dt; else houseStayTimer = 0;   // only counts while she is settled in the house with the door shut and Ozzy beside her
-      if (houseStayTimer >= 10) startTransition(NIGHT ? 'day' : 'night');
+    if (!transitionStarted && (ozzyFreed || NIGHT)) {
+      if (inHouse && ozzyInsideHouse && !doorOpen && hasLeftHouse) houseStayTimer += dt; else houseStayTimer = 0;   // only counts while she is settled in the house with the door shut and Ozzy beside her — night level waits until she has actually left and come back
+      if (houseStayTimer >= (NIGHT ? 15 : 10)) startTransition(NIGHT ? 'day' : 'night');   // night → day after 15 s settled, day → night after 10 s
     }
     if (inCenter && !moving && len === 0) {
       if (stillSinceCenter < 0) stillSinceCenter = t;                     // began standing still inside the center circle / house — start the timer

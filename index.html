@@ -6,6 +6,17 @@
   <title>Vilma — A tiny world to explore</title>
   <meta name="description" content="Vilma — a tiny storybook world you can walk around in. Catch the little chicken, fill its basket with eggs, find the golden key and hop into the little red cabriolet." />
   <meta name="theme-color" content="#4a90d9" />
+  <script>
+    // Boot paint — arriving via a day/night transition reload (or loading night mode directly) must stay black, never flash the light-blue day backdrop. Runs synchronously in <head> before first paint; planet.js removes the class once it has set up the fade overlay.
+    try {
+      var bootMode = new URLSearchParams(location.search).get('mode');
+      if (bootMode === 'night' || sessionStorage.getItem('vilmaFadeIn')) {
+        document.documentElement.classList.add('boot-black');
+        var bootTheme = document.querySelector('meta[name="theme-color"]');
+        if (bootMode === 'night' && bootTheme) bootTheme.setAttribute('content', '#14224d');
+      }
+    } catch (e) {}
+  </script>
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -15,6 +26,8 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <style>
     :root { color-scheme: light; }
+    /* boot paint — pure black behind everything until planet.js sets up the fade overlay (see inline script in <head>) */
+    html.boot-black, html.boot-black body { background: #000 !important; }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #a8d9f2; font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
     #scene { position: fixed; inset: 0; }
@@ -83,6 +96,9 @@
     #fadeOverlay.fading-to-black { opacity: 1; transition: opacity 2.5s ease; pointer-events: all; }
     #fadeOverlay.black-instant { opacity: 1; transition: none; pointer-events: all; }
     #fadeOverlay.fading-in { opacity: 0; transition: opacity 2.2s ease; pointer-events: none; }
+    /* big 'Game Over' shown during the black hold before night → day — appears once fully black and stays until reload */
+    #gameOverText { position: fixed; inset: 0; z-index: 51; display: flex; align-items: center; justify-content: center; font-size: clamp(3rem, 12vw, 7.5rem); font-weight: 800; letter-spacing: .05em; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.65); opacity: 0; pointer-events: none; }
+    #gameOverText.show { opacity: 1; transition: opacity .5s ease; }
 
     /* ----- joystick + action buttons — shown on every device (desktop and touchscreens alike) ----- */
     #touchUI { display: block; pointer-events: none; }
@@ -111,6 +127,7 @@
 <body>
   <div id="scene"></div>
   <div id="fadeOverlay" aria-hidden="true"></div>
+  <div id="gameOverText" aria-hidden="true">Game Over</div>
 
   <!-- mute button — upper-left corner; toggles all sounds (also M key) -->
   <button id="btnMute" class="mute-btn" type="button" aria-label="Toggle sound">
@@ -129,7 +146,7 @@
     </div>
     <p class="hint-touch">Use the joystick to move<br>Tap <svg class="hintHand" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="#000" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><rect x="7.475" y="5.1" width="2.05" height="8.6" rx="1.02"/><rect x="10.925" y="3.4" width="2.15" height="10.3" rx="1.07"/><rect x="14.375" y="5.3" width="2.05" height="8.4" rx="1.02"/><g transform="rotate(7 18.3 13.6)"><rect x="17.45" y="7.2" width="1.7" height="6.4" rx="0.85"/></g><rect x="7.0" y="11.2" width="12.5" height="9.6" rx="3.4"/><g transform="rotate(-40 6.1 12.8)"><rect x="4.85" y="10.0" width="2.5" height="5.7" rx="1.25"/></g></g><g fill="#fff"><rect x="7.475" y="5.1" width="2.05" height="8.6" rx="1.02"/><rect x="10.925" y="3.4" width="2.15" height="10.3" rx="1.07"/><rect x="14.375" y="5.3" width="2.05" height="8.4" rx="1.02"/><g transform="rotate(7 18.3 13.6)"><rect x="17.45" y="7.2" width="1.7" height="6.4" rx="0.85"/></g><rect x="7.0" y="11.2" width="12.5" height="9.6" rx="3.4"/><g transform="rotate(-40 6.1 12.8)"><rect x="4.85" y="10.0" width="2.5" height="5.7" rx="1.25"/></g></g></svg> to interact</p>
     <p class="hint">Find a way to free the <button id="ozzySwitch" type="button" aria-label="Toggle day/night mode">Ozzy</button>.</p>
-    <div class="verrow"><p class="version">v0.57</p><button id="btnForceReload" class="reload-link" type="button" title="Force reload PWA (clear cache)" aria-label="Force reload PWA"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button></div>
+    <div class="verrow"><p class="version">v0.66</p><button id="btnForceReload" class="reload-link" type="button" title="Force reload PWA (clear cache)" aria-label="Force reload PWA"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button></div>
   </div>
 
   <div id="boostBar" aria-hidden="true"><div id="boostFill"></div></div>
