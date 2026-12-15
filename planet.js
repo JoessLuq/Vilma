@@ -1387,6 +1387,9 @@
     return { x: toX, z: toZ };
   }
 
+  // night — timestamp until which the west-half wander bias is suspended (chase/flee + ~10 s after it ends) so she can force them near the fence pen
+  let nightWanderSuspendedUntil = 0;
+
   function pickChickenTarget() {
     // shut door + chicken inside the house — nowhere sensible to go; stay put and wait it out
     if (!doorOpen && Math.abs(chicken.position.x - HOUSE_X) < 1.9 && Math.abs(chicken.position.z - HOUSE_Z) < 1.6) return null;
@@ -1395,11 +1398,17 @@
     if (!doorOpen && girlInsideFootprint && Math.abs(chicken.position.x - HOUSE_X) < 3.0 && Math.abs(chicken.position.z - HOUSE_Z) < 2.6) return null;
     for (let attempt = 0; attempt < 20; attempt++) {
       let tx, tz;
-      if (NIGHT && rand() < 0.75) {
-        // night — bias targets toward the fence pen / east half of the island so she can catch them in
-        const a = rand() * TAU, r = 1.5 + rand() * 7.5;   // around the pen centre (east side)
-        tx = ((FENCE_MIN_X + FENCE_MAX_X) / 2) + Math.cos(a) * r;
-        tz = ((FENCE_MIN_Z + FENCE_MAX_Z) / 2) + Math.sin(a) * r;
+      if (NIGHT && nowSec < nightWanderSuspendedUntil) {
+        // recently chased — no west-half bias; wander anywhere on the island so she can force them near the fence pen
+        const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // same as day behavior
+        tx = chickenHome.x + Math.cos(a) * r;
+        tz = chickenHome.z + Math.sin(a) * r;
+      } else if (NIGHT) {
+        // night — wander on the west half of the planet (away from the fence pen on the east side)
+        const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // around home as before
+        tx = chickenHome.x + Math.cos(a) * r;
+        tz = chickenHome.z + Math.sin(a) * r;
+        if (tx >= -0.3) continue;                      // stay on the west half of the island — reject east-side picks and try again
       } else {
         const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island (day behavior unchanged)
         tx = chickenHome.x + Math.cos(a) * r;
@@ -1450,11 +1459,17 @@
     if (!doorOpen && girlInsideFootprint && Math.abs(rooster.position.x - HOUSE_X) < 3.0 && Math.abs(rooster.position.z - HOUSE_Z) < 2.6) return null;
     for (let attempt = 0; attempt < 20; attempt++) {
       let tx, tz;
-      if (NIGHT && rand() < 0.75) {
-        // night — bias targets toward the fence pen / east half of the island so she can catch them in
-        const a = rand() * TAU, r = 1.5 + rand() * 7.5;   // around the pen centre (east side)
-        tx = ((FENCE_MIN_X + FENCE_MAX_X) / 2) + Math.cos(a) * r;
-        tz = ((FENCE_MIN_Z + FENCE_MAX_Z) / 2) + Math.sin(a) * r;
+      if (NIGHT && nowSec < nightWanderSuspendedUntil) {
+        // recently chased — no west-half bias; wander anywhere on the island so she can force them near the fence pen
+        const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // same as day behavior
+        tx = roosterHome.x + Math.cos(a) * r;
+        tz = roosterHome.z + Math.sin(a) * r;
+      } else if (NIGHT) {
+        // night — wander on the west half of the planet (away from the fence pen on the east side)
+        const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // around home as before
+        tx = roosterHome.x + Math.cos(a) * r;
+        tz = roosterHome.z + Math.sin(a) * r;
+        if (tx >= -0.3) continue;                      // stay on the west half of the island — reject east-side picks and try again
       } else {
         const a = rand() * TAU, r = 1.2 + rand() * 11.5;   // wander across the whole island (day behavior unchanged)
         tx = roosterHome.x + Math.cos(a) * r;
@@ -1475,6 +1490,7 @@
     if (roosterHop) {
       // mid-hop — arc over/past the girl instead of clamping at the rim
       roosterFleeing = true;
+      if (NIGHT) nightWanderSuspendedUntil = nowSec + 10;   // chase/flee — west-half wander stays suspended for ~10 s after it ends
       roosterHop.t += dt / roosterHop.dur;
       const k = Math.min(1, roosterHop.t);
       rooster.position.x = lerp(roosterHop.fromX, roosterHop.toX, k);
@@ -1490,6 +1506,7 @@
       const fd = Math.hypot(fdx, fdz);
       if (fd < 4.0 && fd > 1e-6) {                       // too close — run away faster than you can walk (no petCount gate — it never stops)
         roosterFleeing = true;
+        if (NIGHT) nightWanderSuspendedUntil = nowSec + 10;   // chase/flee — west-half wander stays suspended for ~10 s after it ends
         const rrNow = Math.hypot(rooster.position.x, rooster.position.z);
         let doHop = false;
         if (rrNow > 13.2) {                              // backed against the rim — leap over/past the girl instead of clamping at the edge
@@ -1732,11 +1749,11 @@
   function aliveFenceSegments() { return fenceSegments.filter(s => s.alive); }
 
   // ----- small lamps at each corner of the fenced area — a little post just outside each corner; glow warm at night like the house light -----
-  function makeFenceLamp(lx, lz) {
+  function makeFenceLamp(lx, lz, label = 'A little fence lamp') {
     const g = new THREE.Group();
     g.position.set(lx, 0, lz);
     world.add(g);
-    g.userData.label = 'A little fence lamp';
+    g.userData.label = label;
     const metalMat = M(0x3a4149, { roughness: .6, metalness: .35 });   // dark iron — same family as the mailbox post
     cyl(0.16, 0.20, 0.10, 12, metalMat, g, 0, 0.05, 0);                // little foot
     cyl(0.045, 0.055, 1.15, 10, metalMat, g, 0, 0.62, 0);               // post
@@ -1750,11 +1767,16 @@
       g.add(lampLight);
     }
     colliders.push({ x: lx, z: lz, r: 0.28 });          // static post — blocks her and the animals like the mailbox post (car pushes out of it too)
+    return g;
   }
-  makeFenceLamp(FENCE_MIN_X - 0.42, FENCE_MIN_Z - 0.45);   // northwest corner — clear of the tree's blocked zone and the pen interior
-  makeFenceLamp(FENCE_MAX_X + 0.42, FENCE_MIN_Z - 0.45);   // northeast corner
-  makeFenceLamp(FENCE_MIN_X - 0.42, FENCE_MAX_Z + 0.45);   // southwest corner
-  makeFenceLamp(FENCE_MAX_X + 0.42, FENCE_MAX_Z + 0.45);   // southeast corner
+  const fenceLamps = [
+    makeFenceLamp(FENCE_MIN_X - 0.42, FENCE_MIN_Z - 0.45),   // northwest corner — clear of the tree's blocked zone and the pen interior
+    makeFenceLamp(FENCE_MAX_X + 0.42, FENCE_MIN_Z - 0.45),   // northeast corner
+    makeFenceLamp(FENCE_MIN_X - 0.42, FENCE_MAX_Z + 0.45),   // southwest corner
+    makeFenceLamp(FENCE_MAX_X + 0.42, FENCE_MAX_Z + 0.45)    // southeast corner
+  ];
+  // ----- a little walkway lamp at the south end of the walkway — ~2 m west of its front edge point (pathPoint(0) = (1.6, 12.8)) -----
+  const walkwayLamp = makeFenceLamp(-0.4, 12.8, 'A little walkway lamp');
 
   // ----- Ozzy — a little grey and white cat locked inside the fenced area -----
   const ozzy = new THREE.Group();
@@ -2357,7 +2379,7 @@
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
-    const inspectTargets = [house, tree, chicken, ozzy, girl, lamp, ...bees.map(b => b.group)];
+    const inspectTargets = [house, tree, chicken, ozzy, girl, ...fenceLamps, walkwayLamp, ...bees.map(b => b.group)];
     if (!NIGHT) inspectTargets.push(car);                       // the car is gone at night — can't be inspected
     if (roosterRevealed) inspectTargets.push(rooster);          // hidden until revealed — same as night level
     const hits = raycaster.intersectObjects(inspectTargets, true);
@@ -2598,6 +2620,7 @@
     for (const s of fenceSegments) { s.alive = true; s.group.visible = true; }   // the fence is back up — Ozzy locked in again
     ozzyFreed = false;                                      // he is not free yet
     ozzyOnHead = null; chickenHop = null; chicken.position.y = 0; petTimer = 0; houseStayTimer = 0; hasLeftHouse = false; nightWinPlayed = false;   // no ride on her head, no mid-hop arc and no half-finished house stay left over from the last run
+    nightWanderSuspendedUntil = 0;                       // fresh start — west-half wander is back in effect
     chickenState = 'idle'; chickenTimer = 1.2 + rand() * 1.8;     // the chicken naps by the doorstep again
     chickenFollow = false;                               // no half-finished follow left over from the last run
     ozzyFollow = false;                              // same for Ozzy — he must not be mid-follow when the game resets
@@ -2698,6 +2721,7 @@
     if (chickenHop) {
       // mid-hop — arc over/past the girl instead of clamping at the rim
       chickenFleeing = true;
+      if (NIGHT) nightWanderSuspendedUntil = nowSec + 10;   // chase/flee — west-half wander stays suspended for ~10 s after it ends
       chickenHop.t += dt / chickenHop.dur;
       const k = Math.min(1, chickenHop.t);
       chicken.position.x = lerp(chickenHop.fromX, chickenHop.toX, k);
@@ -2714,6 +2738,7 @@
       const fd = Math.hypot(fdx, fdz);
       if (fd < 4.0 && fd > 1e-6) {                       // too close — run away faster than you can walk
         chickenFleeing = true;
+        if (NIGHT) nightWanderSuspendedUntil = nowSec + 10;   // chase/flee — west-half wander stays suspended for ~10 s after it ends
         const rrNow = Math.hypot(chicken.position.x, chicken.position.z);
         let doHop = false;
         if (rrNow > 13.2) {                              // backed against the rim — leap over/past the girl instead of clamping at the edge
