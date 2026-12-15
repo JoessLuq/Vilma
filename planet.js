@@ -38,7 +38,7 @@
   const NIGHT = MODE === 'night';
 
   // ----- night level start positions — girl and Ozzy are both inside the house (door shut but unlocked), fence up and empty, car gone, rooster hidden -----
-  const NIGHT_GIRL_START = new THREE.Vector3(-5.5, 0, -2.85);   // local to the house: dx=-0.7, dz=+0.75 — clear of the key and Ozzy
+  const NIGHT_GIRL_START = new THREE.Vector3(-5.5, 0, -2.85);   // local to the house: dx=-0.7, dz=+0.75 — clear of Ozzy (the golden key is gone at night)
   const NIGHT_OZZY_HOME = new THREE.Vector3(-4.35, 0, -4.25);    // local to the house: dx=+0.45, dz=-0.65 — inside the footprint too
 
   // night-only page tweaks — title, theme colour and the little "· NIGHT" tag in the help card
@@ -437,20 +437,23 @@
     house.add(houseLight);
   }
 
-  // ----- the little golden key lying on the floor inside the house (needed to hop into the car) -----
-  const keyGroup = new THREE.Group();
-  keyGroup.position.set(1.15, 0.05, -0.95);                       // far corner of the room — off the rug so she has to walk over to it
-  house.add(keyGroup);
-  keyGroup.rotation.y = 0.5;
-  keyGroup.userData.label = 'A little golden key';
-  const keyMat = M(0xffd23f, { roughness: .35, metalness: .65 });
-  const keyRing = mesh(new THREE.TorusGeometry(0.09, 0.028, 8, 18), keyMat, keyGroup, -0.20, 0, 0);
-  keyRing.rotation.x = Math.PI / 2;                                // lie flat on the floor
-  const keyShaft = mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.30, 8), keyMat, keyGroup, 0.07, 0, 0);
-  keyShaft.rotation.z = Math.PI / 2;                               // lie flat along X — starts at the ring's edge and runs to the tip
-  box(0.05, 0.03, 0.09, keyMat, keyGroup, 0.16, 0, 0.045);          // teeth near the tip
-  box(0.05, 0.03, 0.06, keyMat, keyGroup, 0.10, 0, -0.04);
-  shadowed(keyGroup);
+  // ----- the little golden key lying on the floor inside the house (needed to hop into the car) — day level only; gone at night -----
+  let keyGroup = null;
+  if (!NIGHT) {
+    keyGroup = new THREE.Group();
+    keyGroup.position.set(1.15, 0.05, -0.95);                       // far corner of the room — off the rug so she has to walk over to it
+    house.add(keyGroup);
+    keyGroup.rotation.y = 0.5;
+    keyGroup.userData.label = 'A little golden key';
+    const keyMat = M(0xffd23f, { roughness: .35, metalness: .65 });
+    const keyRing = mesh(new THREE.TorusGeometry(0.09, 0.028, 8, 18), keyMat, keyGroup, -0.20, 0, 0);
+    keyRing.rotation.x = Math.PI / 2;                                // lie flat on the floor
+    const keyShaft = mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.30, 8), keyMat, keyGroup, 0.07, 0, 0);
+    keyShaft.rotation.z = Math.PI / 2;                               // lie flat along X — starts at the ring's edge and runs to the tip
+    box(0.05, 0.03, 0.09, keyMat, keyGroup, 0.16, 0, 0.045);          // teeth near the tip
+    box(0.05, 0.03, 0.06, keyMat, keyGroup, 0.10, 0, -0.04);
+    shadowed(keyGroup);
+  }
 
   // gabled roof built as an extruded triangle prism (with overhanging eaves)
   const roofShape = new THREE.Shape();
@@ -1728,25 +1731,30 @@
 
   function aliveFenceSegments() { return fenceSegments.filter(s => s.alive); }
 
-  // ----- small lamp near the fence — a little post just outside the northwest corner of the pen; glows warm at night like the house light -----
-  const LAMP_X = FENCE_MIN_X - 0.42, LAMP_Z = FENCE_MIN_Z - 0.45;   // clear of the tree's blocked zone and the pen interior — just outside both fence lines
-  const lamp = new THREE.Group();
-  lamp.position.set(LAMP_X, 0, LAMP_Z);
-  world.add(lamp);
-  lamp.userData.label = 'A little fence lamp';
-  const lampMetalMat = M(0x3a4149, { roughness: .6, metalness: .35 });   // dark iron — same family as the mailbox post
-  cyl(0.16, 0.20, 0.10, 12, lampMetalMat, lamp, 0, 0.05, 0);            // little foot
-  cyl(0.045, 0.055, 1.15, 10, lampMetalMat, lamp, 0, 0.62, 0);           // post
-  const lampGlassMat = new THREE.MeshStandardMaterial({ color: NIGHT ? 0xffe6a8 : 0xd9d2c4, emissive: NIGHT ? 0xffc978 : 0x000000, emissiveIntensity: NIGHT ? 1.6 : 0, roughness: .35 });
-  sphere(0.13, 12, 10, lampGlassMat, lamp, 0, 1.28, 0);                   // glass globe — glows at night
-  mesh(new THREE.ConeGeometry(0.20, 0.16, 12), lampMetalMat, lamp, 0, 1.46, 0);   // little cap on top
-  shadowed(lamp);
-  if (NIGHT) {                                        // warm pool of light near the fence — same pattern as the house light
-    const lampLight = new THREE.PointLight(0xffc978, 5, 6.5, 2);
-    lampLight.position.set(0, 1.28, 0);               // local to the lamp group — hangs at the glass globe
-    lamp.add(lampLight);
+  // ----- small lamps at each corner of the fenced area — a little post just outside each corner; glow warm at night like the house light -----
+  function makeFenceLamp(lx, lz) {
+    const g = new THREE.Group();
+    g.position.set(lx, 0, lz);
+    world.add(g);
+    g.userData.label = 'A little fence lamp';
+    const metalMat = M(0x3a4149, { roughness: .6, metalness: .35 });   // dark iron — same family as the mailbox post
+    cyl(0.16, 0.20, 0.10, 12, metalMat, g, 0, 0.05, 0);                // little foot
+    cyl(0.045, 0.055, 1.15, 10, metalMat, g, 0, 0.62, 0);               // post
+    const glassMat = new THREE.MeshStandardMaterial({ color: NIGHT ? 0xffe6a8 : 0xd9d2c4, emissive: NIGHT ? 0xffc978 : 0x000000, emissiveIntensity: NIGHT ? 1.6 : 0, roughness: .35 });
+    sphere(0.13, 12, 10, glassMat, g, 0, 1.28, 0);                       // glass globe — glows at night
+    mesh(new THREE.ConeGeometry(0.20, 0.16, 12), metalMat, g, 0, 1.46, 0);   // little cap on top
+    shadowed(g);
+    if (NIGHT) {                                        // warm pool of light near the fence — same pattern as the house light
+      const lampLight = new THREE.PointLight(0xffc978, 5, 6.5, 2);
+      lampLight.position.set(0, 1.28, 0);               // local to the lamp group — hangs at the glass globe
+      g.add(lampLight);
+    }
+    colliders.push({ x: lx, z: lz, r: 0.28 });          // static post — blocks her and the animals like the mailbox post (car pushes out of it too)
   }
-  colliders.push({ x: LAMP_X, z: LAMP_Z, r: 0.28 });   // static post — blocks her and the animals like the mailbox post (car pushes out of it too)
+  makeFenceLamp(FENCE_MIN_X - 0.42, FENCE_MIN_Z - 0.45);   // northwest corner — clear of the tree's blocked zone and the pen interior
+  makeFenceLamp(FENCE_MAX_X + 0.42, FENCE_MIN_Z - 0.45);   // northeast corner
+  makeFenceLamp(FENCE_MIN_X - 0.42, FENCE_MAX_Z + 0.45);   // southwest corner
+  makeFenceLamp(FENCE_MAX_X + 0.42, FENCE_MAX_Z + 0.45);   // southeast corner
 
   // ----- Ozzy — a little grey and white cat locked inside the fenced area -----
   const ozzy = new THREE.Group();
@@ -2185,8 +2193,8 @@
 
   // ----- interaction logic (Shift / interact button) — works in every state -----
   function tryInteract() {
-    // first — a nearby golden key lying on the floor? grab it (needed to hop into the car)
-    if (!hasKey) {
+    // first — a nearby golden key lying on the floor? grab it (needed to hop into the car; day level only)
+    if (keyGroup && !hasKey) {
       const keyPos = new THREE.Vector3();
       keyGroup.getWorldPosition(keyPos);
       if (Math.hypot(girlPos.x - keyPos.x, girlPos.z - keyPos.z) < 1.15) {
@@ -2570,8 +2578,8 @@
     girlPos.set(NIGHT ? NIGHT_GIRL_START.x : 1.2, 0, NIGHT ? NIGHT_GIRL_START.z : 4.6);   // night starts inside the house again
     camAngle = NIGHT ? Math.PI * 1.5 : Math.PI * 0.25; camPitch = 0.36; camDist = 10.5; vy = 0; grounded = true;   // night — due west (see the girl through the left wall's side window)
     doorOpen = false; carMode = false; driving = false; doorAnim = null;
-    hasKey = false;                                       // the golden key is back on the floor of the house again
-    if (!keyGroup.parent) house.add(keyGroup);
+    hasKey = false;                                       // the golden key is back on the floor of the house again (day level only)
+    if (keyGroup && !keyGroup.parent) house.add(keyGroup);
     // put the little red cabriolet back where it was parked by the path
     carState.x = -1.9; carState.z = 7.4; carState.heading = Math.PI * 0.22; carState.speed = 0;
     car.visible = !NIGHT;                       // night — the car stays gone
