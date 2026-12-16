@@ -40,15 +40,20 @@
   // ----- night level start positions — girl and Ozzy are both inside the house (door shut but unlocked), fence up and empty, car gone, rooster hidden -----
   const NIGHT_GIRL_START = new THREE.Vector3(-5.5, 0, -2.85);   // local to the house: dx=-0.7, dz=+0.75 — clear of Ozzy (the golden key is gone at night)
   const NIGHT_OZZY_HOME = new THREE.Vector3(-4.35, 0, -4.25);    // local to the house: dx=+0.45, dz=-0.65 — inside the footprint too
+  const NIGHT_CHICKEN_START = new THREE.Vector3(-6.5, 0, 5.0);   // south-west of the house in open grass (away from the fence pen on the east side)
+  const DAY_CHICKEN_START = new THREE.Vector3(-6.0, 0, 4.3);      // same idea by day — south-west of the house in open grass
 
-  // night-only page tweaks — title, theme colour and the little "· NIGHT" tag in the help card
+  // night-only page tweaks — title, theme colour and the little "· Level 2" tag in the help card (day shows "· Level 1" statically)
   if (NIGHT) {
-    document.title = 'Vilma (Night) — A tiny world to explore';
+    document.title = 'Vilma — Level 2';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', '#14224d');
     document.body.classList.add('night');
     const nightTag = document.getElementById('nightTag');
-    if (nightTag) nightTag.style.display = '';
+    if (nightTag) {
+      nightTag.textContent = '· Level 2';
+      nightTag.style.display = '';
+    }
   }
 
   // ----- day/night transitions — girl settled in the house with the door shut for 10 s (with the chicken by day / Ozzy at night) fades to black, holds 3 s, then reloads as the other mode -----
@@ -339,7 +344,7 @@
   const house = new THREE.Group();
   house.position.set(-4.8, 0, -3.6);
   world.add(house);
-  house.userData.label = 'A little red-roofed house';
+  house.userData.label = 'A little house';
 
   const wallMat = M(0xf5e3b8, { roughness: .92 });
   const frameMat = M(0x8a6b4f, { roughness: .85 });   // wooden frames — same warm brown as the fence and mailbox post
@@ -444,7 +449,7 @@
     keyGroup.position.set(1.15, 0.05, -0.95);                       // far corner of the room — off the rug so she has to walk over to it
     house.add(keyGroup);
     keyGroup.rotation.y = 0.5;
-    keyGroup.userData.label = 'A little golden key';
+    keyGroup.userData.label = 'A golden key';
     const keyMat = M(0xffd23f, { roughness: .35, metalness: .65 });
     const keyRing = mesh(new THREE.TorusGeometry(0.09, 0.028, 8, 18), keyMat, keyGroup, -0.20, 0, 0);
     keyRing.rotation.x = Math.PI / 2;                                // lie flat on the floor
@@ -493,7 +498,7 @@
   const basketGroup = new THREE.Group();
   basketGroup.position.set(BASKET_X, BASKET_HANG_Y, BASKET_Z);
   world.add(basketGroup);
-  basketGroup.userData.label = 'A little wooden basket';
+  basketGroup.userData.label = 'A wooden basket';
 
   // ropes — two thin boxes from the pole underside down to the rim edges (updated every frame so they follow the basket)
   const ropeMat = M(0x5a3d2b, { roughness: .95 });
@@ -542,7 +547,7 @@
   const mailbox = new THREE.Group();
   mailbox.position.set(MAILBOX_X, 0, MAILBOX_Z);
   world.add(mailbox);
-  mailbox.userData.label = 'A little mailbox';
+  mailbox.userData.label = 'A mailbox';
 
   const mbPostMat = M(0x6b4a33, { roughness: .95 });                // wooden post
   box(0.16, 1.05, 0.16, mbPostMat, mailbox, 0, 0.525, 0);
@@ -575,7 +580,7 @@
   world.add(tree);
   // scale the whole crown down a little so it fits inside the default camera frame instead of being cut off at the top edge
   tree.scale.setScalar(0.80);
-  tree.userData.label = 'A big leafy tree';
+  tree.userData.label = 'A big tree';
 
   const trunkMat = M(0x7a5238, { roughness: 1 });
   // slimmer tapered trunk with a slight lean so it feels organic rather than a straight pole
@@ -613,7 +618,7 @@
   car.rotation.y = Math.PI * 0.22; // nose pointing toward the camera / south-east
   world.add(car);
   if (NIGHT) car.visible = false;   // night level — the car is gone
-  car.userData.label = 'A little red car';
+  car.userData.label = 'A red car';
 
   const carBodyMat = M(0xd94f3d, { roughness: .45, metalness: .15 });
   box(1.75, 0.55, 3.25, carBodyMat, car, 0, 0.62, 0);           // lower body
@@ -643,22 +648,22 @@
   sphere(0.11, 10, 8, tailMat, car, 0.55, 0.72, -1.63);
   shadowed(car);
 
-  // ---------------- the chicken (usually naps by the doorstep, but wanders around sometimes) ----------------
+  // ---------------- the chicken (usually naps in open grass south-west of the house — day and night alike — but wanders around sometimes) ----------------
   const chicken = new THREE.Group();
-  chicken.position.set(-3.35, 0, -1.15);
+  chicken.position.set(NIGHT ? NIGHT_CHICKEN_START.x : DAY_CHICKEN_START.x, 0, NIGHT ? NIGHT_CHICKEN_START.z : DAY_CHICKEN_START.z);
   world.add(chicken);
-  chicken.userData.label = 'A little chicken';
-  // scale the whole animal down so it reads as a small pet next to the house door
+  chicken.userData.label = 'A chicken';
+  // scale the whole animal down so it reads as a small pet in open grass
   chicken.scale.setScalar(0.58);
 
-  const bodyMat = M(0xfdf6e3, { roughness: .95 });        // cream body
-  const wingMat = M(0xe8c98f, { roughness: .95 });         // tan wings / tail fan
+  const bodyMat = M(0xb08254, { roughness: .95 });        // light brown body
+  const wingMat = M(0x8a5a33, { roughness: .95 });         // medium brown wings / tail fan
   // round haunches + chest (sitting pose)
   const haunch = sphere(0.42, 14, 10, bodyMat, chicken, 0, 0.34, -0.05);
   haunch.scale.set(1.15, 0.85, 1.25);
   const chest = sphere(0.33, 14, 10, bodyMat, chicken, 0, 0.62, 0.12);
   chest.scale.set(0.95, 1.15, 0.85);
-  // tan wing ovals on the sides
+  // dark brown wing ovals on the sides
   const wingL = sphere(0.20, 10, 8, wingMat, chicken, -0.30, 0.55, 0.05);
   wingL.scale.set(0.45, 1.15, 0.85);
   const wingR = sphere(0.20, 10, 8, wingMat, chicken, 0.30, 0.55, 0.05);
@@ -712,10 +717,10 @@
 
   // -------------------- the rooster (always runs from you — it never stops and never lays eggs) --------------------
   const rooster = new THREE.Group();
-  rooster.position.set(-7.8, 0, 2.6);   // west side of the island in open grass — away from the chicken (doorstep) and Ozzy (fenced area)
+  rooster.position.set(-7.8, 0, 2.6);   // west side of the island in open grass — away from the house/Ozzy (fenced area) and the chicken's south-west spot
   world.add(rooster);
   rooster.visible = false;                // both levels start with the rooster hidden — it leaps out from behind the tree once she jumps under it with Ozzy on her head
-  rooster.userData.label = 'A little rooster';
+  rooster.userData.label = 'A rooster';
   // scale it up a touch so it reads as bigger than the little chicken next to it
   rooster.scale.setScalar(0.62);
 
@@ -887,7 +892,7 @@
   const girl = new THREE.Group();
   world.add(girl);
   girl.scale.setScalar(0.9);                       // little smaller so she can wear a red cape
-  girl.userData.label = 'You! A little girl with a blond braid';
+  girl.userData.label = 'You! A girl with a braid';
 
   // legs (pivot at the hip so they can swing while walking)
   function makeLeg(side) {
@@ -1083,7 +1088,7 @@
   for (let i = 0; i < 3; i++) {
     const built = makeFlyer();
     world.add(built.group);
-    built.group.userData.label = NIGHT ? 'A little firefly — glowing softly!' : 'A little bee — busy pollinating the flowers!';
+    built.group.userData.label = NIGHT ? 'A firefly' : 'A bee pollinating the flowers';
     const a = (i / 3) * TAU + rand() * 0.8;
     bees.push({
       group: built.group, wingL: built.wingL, wingR: built.wingR, glow: built.glow,
@@ -1250,7 +1255,7 @@
   }
 
   // ---------------- collision circles (keep you on the island & out of things) ----------------
-  const chickenCollider = { x: -3.35, z: -1.15, r: 0.55, followChicken: true };   // chicken — you can walk up to it but not through
+  const chickenCollider = { x: NIGHT ? NIGHT_CHICKEN_START.x : DAY_CHICKEN_START.x, z: NIGHT ? NIGHT_CHICKEN_START.z : DAY_CHICKEN_START.z, r: 0.55, followChicken: true };   // chicken — you can walk up to it but not through
   const roosterCollider = { x: -7.8, z: 2.6, r: 0.55, followRooster: true };        // rooster — same idea, you can walk up to it but not through
   const carCollider = { x: -1.9, z: 7.4, halfW: CAR_HALF_W, halfL: CAR_HALF_L, followCar: true };   // box footprint — synced from carState each frame
   const colliders = [
@@ -1261,7 +1266,7 @@
   ];
 
   // ---------------- the chicken wanders around from time to time ----------------
-  const chickenHome = new THREE.Vector3(-3.35, 0, -1.15);   // where it usually naps by the doorstep
+  const chickenHome = new THREE.Vector3(NIGHT ? NIGHT_CHICKEN_START.x : DAY_CHICKEN_START.x, 0, NIGHT ? NIGHT_CHICKEN_START.z : DAY_CHICKEN_START.z);   // where it usually naps — south-west in open grass (day and night alike)
   let chickenState = 'idle';            // 'idle' (resting) or 'walk' (heading to a chosen spot)
   let chickenFollow = false;            // true while she is inside the house with an open door — the little chicken follows her in
   let chickenInHouseSince = null;       // timestamp when the chicken entered the house with an open door — if the door isn't closed within 5 s it leaves through the open doorway (never while she is inside)
@@ -1628,7 +1633,7 @@
   }
 
   // ----- hint letters: interacting with the mailbox drops three little letters nearby — each one is a tiny clue -----
-  const HINT_LETTER_TEXTS = NIGHT ? ['Dad fixed fence', 'Find rooster', 'Catch them poultry!'] : ['Free Ozzy.', 'Collect 5 eggs.', 'Eat some apples.'];   // night — the mail tells her Dad fixed the fence and to find/catch the poultry
+  const HINT_LETTER_TEXTS = NIGHT ? ['Dad fixed the fence.', 'Find rooster.', 'Catch them poultry!'] : ['Free Ozzy.', 'Collect 5 eggs.', 'Eat some apples.'];   // night — the mail tells her Dad fixed the fence and to find/catch the poultry
   const hintLetters = [];                 // { group, text } — the letter lying on the ground, or null once picked up
   let hintLettersSpawned = false;         // true once the mailbox has dropped its three letters (only one set at a time)
 
@@ -1749,7 +1754,7 @@
   function aliveFenceSegments() { return fenceSegments.filter(s => s.alive); }
 
   // ----- small lamps at each corner of the fenced area — a little post just outside each corner; glow warm at night like the house light -----
-  function makeFenceLamp(lx, lz, label = 'A little fence lamp') {
+  function makeFenceLamp(lx, lz, label = 'A lamp') {
     const g = new THREE.Group();
     g.position.set(lx, 0, lz);
     world.add(g);
@@ -1776,14 +1781,14 @@
     makeFenceLamp(FENCE_MAX_X + 0.42, FENCE_MAX_Z + 0.45)    // southeast corner
   ];
   // ----- a little walkway lamp at the south end of the walkway — ~2 m west of its front edge point (pathPoint(0) = (1.6, 12.8)) -----
-  const walkwayLamp = makeFenceLamp(-0.4, 12.8, 'A little walkway lamp');
+  const walkwayLamp = makeFenceLamp(-0.4, 12.8, 'A lamp');
 
   // ----- Ozzy — a little grey and white cat locked inside the fenced area -----
   const ozzy = new THREE.Group();
   if (NIGHT) ozzy.position.set(NIGHT_OZZY_HOME.x, 0, NIGHT_OZZY_HOME.z);   // night level — Ozzy is in the house with the girl
   else ozzy.position.set(7.0, 0, -0.8);                       // east side of the island, just inside the fenced area
   world.add(ozzy);
-  ozzy.userData.label = 'A little grey and white cat';
+  ozzy.userData.label = 'Ozzy the Cat';
   ozzy.scale.setScalar(0.55);
 
   const ozzyFurMat = M(0x9aa3ad, { roughness: .95 });     // grey fur
@@ -2201,7 +2206,6 @@
     carState.speed = 0;                 // start from a standstill every time she hops in
     playSound('car-engine', 0.9);        // engine rev…
     playSound('car-honk', 0.7);           // …and a little honk as she settles in
-    showMessage('Hopping into the little red cabriolet!', 2600);
   }
   function hopOutOfCar() {
     if (!carMode) return;
@@ -2210,7 +2214,6 @@
     const side = Math.cos(carState.heading) * 1.6, front = -Math.sin(carState.heading) * 1.6;
     girlPos.set(carState.x + side, 0, carState.z + front);
     playSound('car-engine', 0.55);       // soft rev as she steps out
-    showMessage('Back on foot!', 2200);
   }
 
   // ----- interaction logic (Shift / interact button) — works in every state -----
@@ -2255,9 +2258,6 @@
         basketFull = true;
         houseUnlocked = true;
         basketAnim = { t: 0, dur: 2.2 };                       // the basket slides down on its ropes…
-        showMessage('The basket is full — the little wooden door swings open!', 3000);
-      } else {
-        showMessage(`You put an egg into the basket! (${eggsInBasket}/5)`, 2200);
       }
       return;
     }
@@ -2293,14 +2293,14 @@
       if (!ozzyFreed && !NIGHT) return;                        // locked in the fence — no hint, just nothing happens (night mode lets her pet him anyway so he can ride on her head)
       ozzyOnHead = { t: 0, dur: 5.0, fromX: ozzy.position.x, fromZ: ozzy.position.z, fromY: ozzy.position.y, heartTimer: 0.05 };   // he leaps onto her head and bubbles hearts
       playSound('cat', 0.9);                        // the little grey cat purrs/meows happily
-      showMessage('Purr… the little grey cat is very happy!', 2600);
+      showMessage('Purr… Ozzy is happy!', 2600);
       return;
     }
     const dChicken = Math.hypot(girlPos.x - chicken.position.x, girlPos.z - chicken.position.z);
     if (dChicken < 2.6) {                                       // near the chicken → pet it (every catch drops an egg)
       petCount++;
       playSound('chicken-crazy', 1.0);    // every catch clucks crazier — the calm cluck comes from the occasional timer below
-      showMessage(petCount === 3 ? 'Chirp… the little chicken is very happy! It no longer runs away!' : 'Chirp… the little chicken is very happy! 🐔', 2600);
+      showMessage(petCount === 3 ? 'Chirp… Chicken is happy!' : 'Chirp… Chicken is happy! 🐔', 2600);
       petTimer = 1.4; spawnHeart();
       spawnEggNearChicken();                     // every catch drops an egg (unless the basket is already full)
     } else if (!hintLettersSpawned) showMessage(NIGHT ? 'You got new mail' : "You've got mail", 2400);   // pressed Shift with nothing nearby — point her at the mailbox
@@ -2616,12 +2616,12 @@
     for (const l of hintLetters) world.remove(l.group);   // the clue-letters are gone too
     hintLetters.length = 0; hintLettersSpawned = false;
     updateLeveler();                        // gauge back to empty — no eggs in the basket yet
-    mailbox.userData.label = 'A little mailbox';
+    mailbox.userData.label = 'A mailbox';
     for (const s of fenceSegments) { s.alive = true; s.group.visible = true; }   // the fence is back up — Ozzy locked in again
     ozzyFreed = false;                                      // he is not free yet
     ozzyOnHead = null; chickenHop = null; chicken.position.y = 0; petTimer = 0; houseStayTimer = 0; hasLeftHouse = false; nightWinPlayed = false;   // no ride on her head, no mid-hop arc and no half-finished house stay left over from the last run
     nightWanderSuspendedUntil = 0;                       // fresh start — west-half wander is back in effect
-    chickenState = 'idle'; chickenTimer = 1.2 + rand() * 1.8;     // the chicken naps by the doorstep again
+    chickenState = 'idle'; chickenTimer = 1.2 + rand() * 1.8;     // the chicken naps where it started again (south-west in open grass)
     chickenFollow = false;                               // no half-finished follow left over from the last run
     ozzyFollow = false;                              // same for Ozzy — he must not be mid-follow when the game resets
     chickenInHouseSince = null; chickenWalkElapsed = 0;      // no half-finished house stay or stuck walk left over from the last run
@@ -2649,7 +2649,7 @@
     apples.length = 0;
     nomQueue = 0; nomTimer = 0;
     for (const p of NOM_POOL) { p.sp.visible = false; }
-    showMessage('Back to the beginning of your little adventure!', 2200);
+    showMessage('Starting a fresh adventure!', 2200);
   }
 
   // ---------------- HUD message helper ----------------
