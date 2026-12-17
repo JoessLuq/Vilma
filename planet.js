@@ -415,16 +415,27 @@
   const doorPanel = box(1.52, 2.22, 0.09, woodDoorMat, doorGroup, DOOR_HOLE_W / 2 + 0.03, 1.11, 0);   // hardcoded size — slightly wider/taller than the hole so no slits show around it (bottom edge flush with the ground)
   // little wooden handle knob on the right edge of the panel
   sphere(0.055, 10, 8, M(0xffd23f, { roughness: .35, metalness: .65 }), doorGroup, DOOR_HOLE_W - 0.16, 1.02, 0.07);
+  // door detail — vertical plank lines, a cross bar, and two hinge blocks on the pivot edge (all swing with the door)
+  const doorDarkMat = M(0x6b4a33, { roughness: .9 });            // dark wood — same as the mailbox post
+  box(0.13, 2.06, 0.025, doorDarkMat, doorGroup, DOOR_HOLE_W / 2 + 0.03 - 0.42, 1.11, 0.048);
+  box(0.13, 2.06, 0.025, doorDarkMat, doorGroup, DOOR_HOLE_W / 2 + 0.03, 1.11, 0.048);
+  box(0.13, 2.06, 0.025, doorDarkMat, doorGroup, DOOR_HOLE_W / 2 + 0.03 + 0.42, 1.11, 0.048);
+  box(1.34, 0.12, 0.025, doorDarkMat, doorGroup, DOOR_HOLE_W / 2 + 0.03, 1.62, 0.048);
+  box(0.09, 0.18, 0.13, doorDarkMat, doorGroup, DOOR_HOLE_W / 2 + 0.03 - 0.68, 1.75, 0.02);
+  box(0.09, 0.18, 0.13, doorDarkMat, doorGroup, DOOR_HOLE_W / 2 + 0.03 - 0.68, 0.55, 0.02);
 
   // back wall window (big) — frame sits inside the hole; glass spans exactly the hole so it never overlaps the wall
   frameAround(0, (WIN_HOLE_BOTTOM + WIN_HOLE_TOP) / 2, -1.5, 2.50, WIN_TOP - WIN_BOTTOM, 'z');   // frames stay at current size — holes shrink around them
   glassPane(0, (WIN_HOLE_BOTTOM + WIN_HOLE_TOP) / 2, -1.5, WIN_HOLE_W_BACK, WIN_HOLE_TOP - WIN_HOLE_BOTTOM, 'z');
+  // little wooden sills under each window frame (same warm brown as the frames)
+  box(2.72, 0.09, 0.24, frameMat, house, 0, WIN_BOTTOM - 0.045, -1.5);
 
   // left & right wall windows (big) — same: frame inside the hole, glass exactly hole-sized
   for (const side of [-1, 1]) {
     const x = side * 1.8;
     frameAround(x, (WIN_HOLE_BOTTOM + WIN_HOLE_TOP) / 2, 0, 2.02, WIN_TOP - WIN_BOTTOM, 'x');   // frames stay at current size — holes shrink around them
     glassPane(x, (WIN_HOLE_BOTTOM + WIN_HOLE_TOP) / 2, 0, WIN_HOLE_W_SIDE, WIN_HOLE_TOP - WIN_HOLE_BOTTOM, 'x');
+    box(0.24, 0.09, 2.24, frameMat, house, side * 1.8, WIN_BOTTOM - 0.045, 0);   // little wooden sill under the window
   }
 
   // interior floor so the little girl has something to stand on inside
@@ -474,6 +485,8 @@
 
   // chimney + little smoke puffs
   box(0.5, 1.25, 0.5, M(0x9a6b52, { roughness: 1 }), house, 0.95, 3.55, -0.7);
+  // little cap on top of the chimney (same warm brown as the chimney itself)
+  box(0.64, 0.16, 0.64, M(0x9a6b52, { roughness: 1 }), house, 0.95, 4.255, -0.7);
   const smokePuffs = [];
   for (let i = 0; i < 7; i++) {
     const p = sphere(0.22 + rand() * 0.12, 10, 8, new THREE.MeshBasicMaterial({ color: NIGHT ? 0xb9c2d4 : 0xffffff, transparent: true, opacity: NIGHT ? .45 : .55 }), house, 0.95, 4.3, -0.7);   // moonlit smoke at night
@@ -586,6 +599,13 @@
   // slimmer tapered trunk with a slight lean so it feels organic rather than a straight pole
   const trunk = mesh(new THREE.CylinderGeometry(0.24, 0.40, 3.4, 10), trunkMat, tree, 0, 1.7, 0);
   trunk.rotation.z = -0.06;
+  // flared roots at the base so the trunk sits into the ground instead of floating on it
+  const rootGeo = new THREE.ConeGeometry(0.22, 0.55, 6);
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * TAU + 0.4;
+    const root = mesh(rootGeo, trunkMat, tree, Math.cos(a) * 0.32, 0.18, Math.sin(a) * 0.32);
+    root.rotation.set(Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55);   // tilt outward so the tip points away from the trunk
+  }
   // branches reaching outward into the crown (visible against the sky)
   const branchGeo = new THREE.CylinderGeometry(0.09, 0.16, 2.6, 8);
   [[-1.05, 3.55, 0.45], [1.15, 3.65, -0.30], [0.10, 4.05, 0.95]].forEach(b => {
@@ -610,6 +630,8 @@
   blob(1.50, leafMatA, 0.15, 6.10, 0.55);     // top crown
   blob(1.40, leafMatB, -0.80, 4.25, 1.20);    // front-left lobe
   blob(1.20, leafMatC, 0.95, 4.35, 1.05);     // front-right lobe
+  blob(1.15, leafMatB, -1.55, 5.35, -0.55);   // back-left lobe for a fuller silhouette
+  blob(1.10, leafMatC, 1.35, 5.55, 0.30);     // back-right lobe for a fuller silhouette
   shadowed(tree);
 
   // ---------------- little car parked by the path ----------------
@@ -622,6 +644,11 @@
 
   const carBodyMat = M(0xd94f3d, { roughness: .45, metalness: .15 });
   box(1.75, 0.55, 3.25, carBodyMat, car, 0, 0.62, 0);           // lower body
+  // rounded hood and rear so the body reads like a real little car, not a plain box (stays inside the collider footprint)
+  const hood = sphere(0.86, 14, 10, carBodyMat, car, 0, 0.66, 1.02);
+  hood.scale.set(0.88, 0.62, 0.60);
+  const rearTrunk = sphere(0.86, 14, 10, carBodyMat, car, 0, 0.64, -1.08);
+  rearTrunk.scale.set(0.88, 0.55, 0.60);
   // tinted windshield so you can see the little girl inside when she hops in
   const glassMat = new THREE.MeshStandardMaterial({ color: 0xa8cfe4, transparent: true, opacity: 0.5, roughness: .12, metalness: 0 });
   // cabriolet: no roof — just a raked windshield and two visible seat backs
@@ -630,6 +657,12 @@
   const seatBackMat = M(0x8a5a3b, { roughness: .9 });
   box(0.62, 0.55, 0.16, seatBackMat, car, -0.42, 1.02, -0.28);   // driver seat back
   box(0.62, 0.55, 0.16, seatBackMat, car, 0.42, 1.02, -0.28);    // passenger seat back
+  // seat cushions in front of the backs
+  box(0.58, 0.14, 0.50, seatBackMat, car, -0.42, 0.86, -0.05);
+  box(0.58, 0.14, 0.50, seatBackMat, car, 0.42, 0.86, -0.05);
+  // little steering wheel in front of the driver
+  const steerWheel = mesh(new THREE.TorusGeometry(0.16, 0.03, 8, 16), seatBackMat, car, -0.42, 1.06, 0.12);
+  steerWheel.rotation.x = -0.9;
   const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.30, 16);
   const rubber = M(0x2b2b31, { roughness: .95 });
   const hubMat = M(0xd8d3c4, { metalness: .55, roughness: .35 });
@@ -638,14 +671,20 @@
     w.rotation.z = Math.PI / 2;
     const hub = mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.32, 12), hubMat, car, p[0] * 1.02, 0.42, p[1]);
     hub.rotation.z = Math.PI / 2;
+    const cap = sphere(0.07, 8, 6, hubMat, car, p[0] * 1.02, 0.42, p[1]);   // center cap
+    cap.scale.set(1.1, 1.1, 0.55);
   });
   // headlights + tail lights
   const lightMat = M(0xfff3c4, { emissive: 0xffe08a, emissiveIntensity: .9 });
-  sphere(0.13, 10, 8, lightMat, car, -0.55, 0.72, 1.63);
-  sphere(0.13, 10, 8, lightMat, car, 0.55, 0.72, 1.63);
+  const hl1 = sphere(0.13, 10, 8, lightMat, car, -0.55, 0.72, 1.60);
+  hl1.scale.set(1, 1, 0.55);                                     // flatter against the body
+  const hl2 = sphere(0.13, 10, 8, lightMat, car, 0.55, 0.72, 1.60);
+  hl2.scale.set(1, 1, 0.55);
   const tailMat = M(0xff3b30, { emissive: 0xd21f14, emissiveIntensity: .7 });
-  sphere(0.11, 10, 8, tailMat, car, -0.55, 0.72, -1.63);
-  sphere(0.11, 10, 8, tailMat, car, 0.55, 0.72, -1.63);
+  const tl1 = sphere(0.11, 10, 8, tailMat, car, -0.55, 0.72, -1.60);
+  tl1.scale.set(1, 1, 0.55);
+  const tl2 = sphere(0.11, 10, 8, tailMat, car, 0.55, 0.72, -1.60);
+  tl2.scale.set(1, 1, 0.55);
   shadowed(car);
 
   // ---------------- the chicken (usually naps in open grass south-west of the house — day and night alike — but wanders around sometimes) ----------------
@@ -663,11 +702,15 @@
   haunch.scale.set(1.15, 0.85, 1.25);
   const chest = sphere(0.33, 14, 10, bodyMat, chicken, 0, 0.62, 0.12);
   chest.scale.set(0.95, 1.15, 0.85);
-  // dark brown wing ovals on the sides
+  // dark brown wing ovals on the sides + a lower feather layer under each so the side profile reads layered
   const wingL = sphere(0.20, 10, 8, wingMat, chicken, -0.30, 0.55, 0.05);
   wingL.scale.set(0.45, 1.15, 0.85);
   const wingR = sphere(0.20, 10, 8, wingMat, chicken, 0.30, 0.55, 0.05);
   wingR.scale.set(0.45, 1.15, 0.85);
+  const wingLowL = sphere(0.15, 9, 7, wingMat, chicken, -0.29, 0.42, 0.10);
+  wingLowL.scale.set(0.42, 0.85, 0.75);
+  const wingLowR = sphere(0.15, 9, 7, wingMat, chicken, 0.29, 0.42, 0.10);
+  wingLowR.scale.set(0.42, 0.85, 0.75);
   // head + red comb bumps on top
   const head = sphere(0.34, 16, 12, bodyMat, chicken, 0, 1.02, 0.10);
   const combGeo = new THREE.SphereGeometry(0.09, 8, 6);
@@ -675,26 +718,37 @@
     const bump = mesh(combGeo, M(0xe23b3b, { roughness: .7 }), chicken, i * 0.13, 1.33 + Math.abs(i) * -0.03, 0.06);
     bump.scale.set(1, 1.35, 1);
   }
-  // orange cone beak pointing forward
-  const beak = mesh(new THREE.ConeGeometry(0.09, 0.22, 8), M(0xff9f2e, { roughness: .6 }), chicken, 0, 0.98, 0.44);
+  // two-part beak — upper + lower cone for a real bird bill (same orange as the legs)
+  const beakMat = M(0xff9f2e, { roughness: .6 });
+  const beak = mesh(new THREE.ConeGeometry(0.075, 0.24, 8), beakMat, chicken, 0, 1.00, 0.44);
   beak.rotation.x = Math.PI / 2;
+  const beakLower = mesh(new THREE.ConeGeometry(0.055, 0.18, 8), beakMat, chicken, 0, 0.955, 0.43);
+  beakLower.rotation.x = Math.PI / 2;
   // dark eyes
   sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), chicken, -0.13, 1.08, 0.40);
   sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), chicken, 0.13, 1.08, 0.40);
-  // two legs + little feet resting on the ground
+  // two legs + proper bird feet (ankle sphere + three toe cones per foot) resting on the ground
   const legMat = M(0xff9f2e, { roughness: .7 });
-  cyl(0.045, 0.05, 0.22, 8, legMat, chicken, -0.16, 0.11, 0.18);
-  cyl(0.045, 0.05, 0.22, 8, legMat, chicken, 0.16, 0.11, 0.18);
-  sphere(0.09, 8, 6, legMat, chicken, -0.16, 0.03, 0.26);
-  sphere(0.09, 8, 6, legMat, chicken, 0.16, 0.03, 0.26);
+  function chickenFoot(sideX) {
+    cyl(0.045, 0.05, 0.22, 8, legMat, chicken, sideX, 0.11, 0.18);
+    sphere(0.075, 8, 6, legMat, chicken, sideX, 0.035, 0.24);   // ankle ball
+    for (let t = -1; t <= 1; t++) {                              // three toes spreading forward
+      const toe = mesh(new THREE.ConeGeometry(0.028, 0.16, 6), legMat, chicken, sideX + t * 0.055, 0.035, 0.33);
+      toe.rotation.x = Math.PI / 2 - 0.12;                       // point forward and slightly down
+      toe.rotation.y = t * 0.38;                                 // fan the toes out sideways
+    }
+  }
+  chickenFoot(-0.16);
+  chickenFoot(0.16);
   // tail fan of cones on a pivot so it can wag
   const tailPivot = new THREE.Group();
   tailPivot.position.set(0, 0.42, -0.40);
   chicken.add(tailPivot);
-  for (let i = -1; i <= 1; i++) {
-    const cone = mesh(new THREE.ConeGeometry(0.10, 0.55, 8), wingMat, tailPivot, i * 0.14, 0.18, -0.12);
+  for (let i = -2; i <= 2; i++) {                                   // five-feather fan — wider and taller than before
+    const len = 0.50 + (1 - Math.abs(i) / 2) * 0.27;                // center feathers longest, outer ones shorter
+    const cone = mesh(new THREE.ConeGeometry(0.10, len, 8), wingMat, tailPivot, i * 0.14, 0.18 + Math.abs(i) * -0.02, -0.12);
     cone.rotation.x = -Math.PI / 2 + 0.35;   // point backwards and slightly up
-    cone.rotation.z = i * 0.45;              // fan out sideways
+    cone.rotation.z = i * 0.38;              // fan out sideways
   }
   shadowed(chicken);
 
@@ -731,11 +785,15 @@
   rHaunch.scale.set(1.15, 0.85, 1.25);
   const rChest = sphere(0.33, 14, 10, rBodyMat, rooster, 0, 0.62, 0.12);
   rChest.scale.set(0.95, 1.15, 0.85);
-  // wing ovals on the sides
+  // wing ovals on the sides + a lower feather layer under each so the side profile reads layered
   const rWingL = sphere(0.20, 10, 8, rWingMat, rooster, -0.30, 0.55, 0.05);
   rWingL.scale.set(0.45, 1.15, 0.85);
   const rWingR = sphere(0.20, 10, 8, rWingMat, rooster, 0.30, 0.55, 0.05);
   rWingR.scale.set(0.45, 1.15, 0.85);
+  const rWingLowL = sphere(0.15, 9, 7, rWingMat, rooster, -0.29, 0.42, 0.10);
+  rWingLowL.scale.set(0.42, 0.85, 0.75);
+  const rWingLowR = sphere(0.15, 9, 7, rWingMat, rooster, 0.29, 0.42, 0.10);
+  rWingLowR.scale.set(0.42, 0.85, 0.75);
   // head + bigger red comb bumps on top
   const rHead = sphere(0.34, 16, 12, rBodyMat, rooster, 0, 1.02, 0.10);
   const rCombGeo = new THREE.SphereGeometry(0.13, 8, 6);
@@ -743,28 +801,39 @@
     const bump = mesh(rCombGeo, M(0xe23b3b, { roughness: .7 }), rooster, i * 0.17, 1.34 + Math.abs(i) * -0.05, 0.06);
     bump.scale.set(1, 1.9, 1);
   }
-  // orange cone beak pointing forward + a wattle hanging under it
-  const rBeak = mesh(new THREE.ConeGeometry(0.09, 0.24, 8), M(0xff9f2e, { roughness: .6 }), rooster, 0, 0.98, 0.44);
+  // two-part beak pointing forward + a wattle hanging under it (same orange as the legs)
+  const rBeakMat = M(0xff9f2e, { roughness: .6 });
+  const rBeak = mesh(new THREE.ConeGeometry(0.075, 0.26, 8), rBeakMat, rooster, 0, 1.00, 0.44);
   rBeak.rotation.x = Math.PI / 2;
+  const rBeakLower = mesh(new THREE.ConeGeometry(0.055, 0.20, 8), rBeakMat, rooster, 0, 0.955, 0.43);
+  rBeakLower.rotation.x = Math.PI / 2;
   const rWattle = mesh(new THREE.SphereGeometry(0.08, 8, 6), M(0xe23b3b, { roughness: .7 }), rooster, 0, 0.86, 0.40);
   rWattle.scale.set(1, 1.6, 1);
   // dark eyes
   sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), rooster, -0.13, 1.08, 0.40);
   sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), rooster, 0.13, 1.08, 0.40);
-  // two legs + little feet resting on the ground
+  // two legs + proper bird feet (ankle sphere + three toe cones per foot) resting on the ground
   const rLegMat = M(0xff9f2e, { roughness: .7 });
-  cyl(0.045, 0.05, 0.22, 8, rLegMat, rooster, -0.16, 0.11, 0.18);
-  cyl(0.045, 0.05, 0.22, 8, rLegMat, rooster, 0.16, 0.11, 0.18);
-  sphere(0.09, 8, 6, rLegMat, rooster, -0.16, 0.03, 0.26);
-  sphere(0.09, 8, 6, rLegMat, rooster, 0.16, 0.03, 0.26);
+  function roosterFoot(sideX) {
+    cyl(0.045, 0.05, 0.22, 8, rLegMat, rooster, sideX, 0.11, 0.18);
+    sphere(0.075, 8, 6, rLegMat, rooster, sideX, 0.035, 0.24);   // ankle ball
+    for (let t = -1; t <= 1; t++) {                              // three toes spreading forward
+      const toe = mesh(new THREE.ConeGeometry(0.028, 0.16, 6), rLegMat, rooster, sideX + t * 0.055, 0.035, 0.33);
+      toe.rotation.x = Math.PI / 2 - 0.12;                       // point forward and slightly down
+      toe.rotation.y = t * 0.38;                                 // fan the toes out sideways
+    }
+  }
+  roosterFoot(-0.16);
+  roosterFoot(0.16);
   // longer tail fan of cones on a pivot so it can wag — pointing back and up
   const roosterTailPivot = new THREE.Group();
   roosterTailPivot.position.set(0, 0.42, -0.40);
   rooster.add(roosterTailPivot);
-  for (let i = -1; i <= 1; i++) {
-    const cone = mesh(new THREE.ConeGeometry(0.11, 0.75, 8), rWingMat, roosterTailPivot, i * 0.16, 0.22, -0.14);
+  for (let i = -3; i <= 3; i++) {                                   // seven-feather grand fan — center longest, outer ones slightly lower
+    const len = 0.75 + (1 - Math.abs(i) / 3) * 0.33;                // up to ~1.08 at the center
+    const cone = mesh(new THREE.ConeGeometry(0.11, len, 8), rWingMat, roosterTailPivot, i * 0.16, 0.22 + Math.abs(i) * -0.03, -0.14);
     cone.rotation.x = -Math.PI / 2 + 0.55;   // point backwards and more up than the chicken's fan
-    cone.rotation.z = i * 0.5;               // fan out sideways
+    cone.rotation.z = i * 0.42;              // fan out sideways
   }
   shadowed(rooster);
 
@@ -900,34 +969,59 @@
     pivot.position.set(0.16 * side, 0.62, 0);
     girl.add(pivot);
     cyl(0.105, 0.095, 0.52, 10, skinMat, pivot, 0, -0.26, 0);
-    const shoe = box(0.20, 0.16, 0.34, shoeMat, pivot, 0, -0.55, 0.06);
+    // rounder toe — a squashed sphere instead of a plain box
+    const shoe = sphere(0.11, 10, 8, shoeMat, pivot, 0, -0.55, 0.08);
+    shoe.scale.set(1.05, 0.72, 1.65);
     return { pivot: pivot };
   }
   const legL = makeLeg(-1), legR = makeLeg(1);
 
-  // dress (a little flared skirt over the hips)
-  const dress = mesh(new THREE.CylinderGeometry(0.30, 0.46, 0.62, 14), dressMat, girl, 0, 0.86, 0);
-  // white hem ring at the bottom of the skirt
-  const hem = mesh(new THREE.TorusGeometry(0.455, 0.045, 8, 20), M(0xffffff, { roughness: .7 }), girl, 0, 0.56, 0);
+  // dress (a little flared skirt over the hips) — pleated hem via a sin(8θ) radius modulation so it reads as fabric folds
+  const dressGeo = new THREE.CylinderGeometry(0.30, 0.46, 0.62, 28, 1, false);
+  {
+    const pos = dressGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      const ang = Math.atan2(z, x);
+      const y = pos.getY(i);                       // -0.31 .. +0.31 (local cylinder coords)
+      const k = (y + 0.31) / 0.62;                 // 0 at the hem → 1 at the top
+      const pleat = Math.sin(ang * 8) * 0.045 * (1 - k);   // strongest at the hem, fading up
+      const r = Math.hypot(x, z) + pleat;
+      if (r > 0.001) { pos.setX(i, Math.cos(ang) * r); pos.setZ(i, Math.sin(ang) * r); }
+    }
+    dressGeo.computeVertexNormals();
+  }
+  const dress = mesh(dressGeo, dressMat, girl, 0, 0.86, 0);
+  // white hem ring at the bottom of the skirt (hugs the pleated edge) + a slim white waistband where the bodice meets the skirt
+  const hem = mesh(new THREE.TorusGeometry(0.455, 0.045, 8, 28), M(0xffffff, { roughness: .7 }), girl, 0, 0.56, 0);
   hem.rotation.x = Math.PI / 2;
+  const waistband = mesh(new THREE.TorusGeometry(0.315, 0.035, 8, 20), M(0xffffff, { roughness: .7 }), girl, 0, 1.13, 0);
+  waistband.rotation.x = Math.PI / 2;
 
   // arms (pivot at the shoulder so they can swing while walking)
   function makeArm(side) {
     const pivot = new THREE.Group();
     pivot.position.set(0.34 * side, 1.18, 0);
     girl.add(pivot);
+    // puff sleeve — a little ball of dress fabric at the shoulder so the arm reads as dressed in it
+    const puff = sphere(0.13, 10, 8, dressMat, pivot, 0, -0.02, 0);
+    puff.scale.set(1.15, 0.85, 1.05);
     cyl(0.085, 0.075, 0.46, 10, skinMat, pivot, 0, -0.23, 0);
     sphere(0.095, 10, 8, skinMat, pivot, 0, -0.50, 0);
     return { pivot: pivot };
   }
   const armL = makeArm(-1), armR = makeArm(1);
 
+  // small neck cylinder so the head sits on a real neck instead of floating
+  const neck = mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.22, 10), skinMat, girl, 0, 1.30, 0);
+
   // head group (so the face can be turned independently of the body)
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 1.52, 0);
   girl.add(headGroup);
 
-  sphere(0.30, 20, 14, skinMat, headGroup, 0, 0, 0);                       // face / skull
+  const faceSphere = sphere(0.30, 20, 14, skinMat, headGroup, 0, 0, 0);   // face / skull — slightly wider than tall so it reads as a round little face
+  faceSphere.scale.set(1.04, 0.97, 1.0);
   const hairCap = sphere(0.315, 18, 12, hairMat, headGroup, 0, 0.10, -0.045);
   hairCap.scale.set(1.06, 0.78, 1.02);                                     // blond cap of hair
   // side strands framing the face
@@ -1008,9 +1102,15 @@
     const c = new THREE.Group();
     const n = 3 + Math.floor(rand() * 3);
     for (let j = 0; j < n; j++) {
+      // flatter, wider lobes with a little top puff so the cloud reads as soft and billowy instead of bare low-poly blobs
       const r = 1.2 + rand() * 1.6;
       const b = mesh(new THREE.IcosahedronGeometry(r, 1), cloudMat, c, (j - n / 2) * 1.7 + rand(), rand() * 0.8, rand() * 1.4);
-      b.scale.y = 0.55;
+      b.scale.set(1.25, 0.5, 1.05);
+      if (rand() < 0.75) {                       // a smaller top puff on most lobes — the classic cloud silhouette
+        const pr = r * (0.45 + rand() * 0.25);
+        const p = mesh(new THREE.IcosahedronGeometry(pr, 1), cloudMat, c, b.position.x + (rand() - 0.5) * 0.8, b.position.y + r * 0.42, b.position.z + (rand() - 0.5) * 0.6);
+        p.scale.set(1.15, 0.62, 1.0);
+      }
     }
     const a = rand() * TAU, d = 40 + rand() * 60;
     c.position.set(Math.cos(a) * d, 18 + rand() * 22, Math.sin(a) * d);
@@ -1803,8 +1903,16 @@
   ozzyEarL.rotation.z = 0.35;
   const ozzyEarR = mesh(ozzyEarGeo, ozzyFurMat, ozzy, 0.20, 1.32, 0.06);
   ozzyEarR.rotation.z = -0.35;
-  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), ozzy, -0.13, 1.08, 0.40);
-  sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), ozzy, 0.13, 1.08, 0.40);
+  const ozzyEyeL = sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), ozzy, -0.13, 1.08, 0.40);
+  ozzyEyeL.scale.set(0.8, 1.35, 0.8);                                 // cat-like vertical slits
+  const ozzyEyeR = sphere(0.045, 8, 6, M(0x2b2119, { roughness: .4 }), ozzy, 0.13, 1.08, 0.40);
+  ozzyEyeR.scale.set(0.8, 1.35, 0.8);
+  // a few thin whiskers per side (same cream as the chest/paws)
+  const whiskerMat = ozzyCreamMat;
+  [[-1, -0.02], [-1, 0.06], [1, -0.02], [1, 0.06]].forEach(wk => {
+    const w = mesh(new THREE.CylinderGeometry(0.008, 0.011, 0.20, 4), whiskerMat, ozzy, wk[0] * 0.17, 0.985 + wk[1], 0.42);
+    w.rotation.z = wk[0] * (Math.PI / 2 - 0.28);                       // fan out sideways from the muzzle
+  });
   const ozzyNose = mesh(new THREE.ConeGeometry(0.05, 0.07, 8), M(0xe06a7a, { roughness: .6 }), ozzy, 0, 0.99, 0.43);
   ozzyNose.rotation.x = Math.PI / 2;
   sphere(0.11, 10, 8, ozzyCreamMat, ozzy, -0.16, 0.12, 0.30);
@@ -1819,6 +1927,8 @@
     new THREE.Vector3(-0.30, 0.72, -0.45)
   ]);
   mesh(new THREE.TubeGeometry(ozzyTailCurve, 20, 0.085, 8, false), ozzyFurMat, ozzyTailPivot, 0, 0, 0);
+  // cream tip at the end of the tail (same white as the chest/paws)
+  const tailTip = sphere(0.075, 10, 8, ozzyCreamMat, ozzyTailPivot, -0.30, 0.72, -0.45);
   shadowed(ozzy);
 
   const OZZY_HOME = new THREE.Vector3(NIGHT ? NIGHT_OZZY_HOME.x : 7.0, 0, NIGHT ? NIGHT_OZZY_HOME.z : -0.8);   // where he usually naps — inside the house at night (with the girl), inside the fenced area by day
